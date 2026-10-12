@@ -106,9 +106,69 @@ namespace FPlusClone.ViewModels
 
         public TabChangeInfoViewModel()
         {
+            LoadUIConfig();
             StartTaskCommand = new RelayCommand(_ => ExecuteStartTask(), _ => !IsRunning);
             StopTaskCommand = new RelayCommand(_ => ExecuteStopTask(), _ => IsRunning);
             SelectAvatarFolderCommand = new RelayCommand(_ => ExecuteSelectAvatarFolder());
+        }
+
+        private void SaveUIConfig()
+        {
+            try
+            {
+                var config = new System.Collections.Generic.Dictionary<string, object>
+                {
+                    { "IsUpAvatar", IsUpAvatar },
+                    { "IsSkipIfHasAvatar", IsSkipIfHasAvatar },
+                    { "IsChangeName", IsChangeName },
+                    { "IsChangeCityNow", IsChangeCityNow },
+                    { "IsChangeHometown", IsChangeHometown },
+                    { "IsChangeHighSchool", IsChangeHighSchool },
+                    { "IsChangeUniversity", IsChangeUniversity },
+                    { "IsChangeRelationship", IsChangeRelationship },
+                    { "IsTurnOn2fa", IsTurnOn2fa },
+                    { "AvatarFolderPath", AvatarFolderPath ?? "" },
+                    { "MaxThreads", MaxThreads },
+                    { "IsResetDcom", IsResetDcom },
+                    { "ResetDcomAfter", ResetDcomAfter },
+                    { "IsRepeat", IsRepeat },
+                    { "RepeatCount", RepeatCount }
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(config);
+                System.IO.File.WriteAllText("change_info_ui_settings.json", json);
+            }
+            catch { }
+        }
+
+        private void LoadUIConfig()
+        {
+            try
+            {
+                if (System.IO.File.Exists("change_info_ui_settings.json"))
+                {
+                    string json = System.IO.File.ReadAllText("change_info_ui_settings.json");
+                    var config = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>(json);
+                    if (config != null)
+                    {
+                        if (config.TryGetValue("IsUpAvatar", out var v)) IsUpAvatar = v.GetBoolean();
+                        if (config.TryGetValue("IsSkipIfHasAvatar", out v)) IsSkipIfHasAvatar = v.GetBoolean();
+                        if (config.TryGetValue("IsChangeName", out v)) IsChangeName = v.GetBoolean();
+                        if (config.TryGetValue("IsChangeCityNow", out v)) IsChangeCityNow = v.GetBoolean();
+                        if (config.TryGetValue("IsChangeHometown", out v)) IsChangeHometown = v.GetBoolean();
+                        if (config.TryGetValue("IsChangeHighSchool", out v)) IsChangeHighSchool = v.GetBoolean();
+                        if (config.TryGetValue("IsChangeUniversity", out v)) IsChangeUniversity = v.GetBoolean();
+                        if (config.TryGetValue("IsChangeRelationship", out v)) IsChangeRelationship = v.GetBoolean();
+                        if (config.TryGetValue("IsTurnOn2fa", out v)) IsTurnOn2fa = v.GetBoolean();
+                        if (config.TryGetValue("AvatarFolderPath", out v)) AvatarFolderPath = v.GetString() ?? "";
+                        if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
+                        if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
+                        if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
+                        if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
+                        if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ExecuteSelectAvatarFolder()
@@ -163,6 +223,7 @@ namespace FPlusClone.ViewModels
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            SaveUIConfig();
 
             var selectedTaskAccounts = TaskAccounts.Where(t => t.IsSelected).ToList();
             if (selectedTaskAccounts.Count == 0)
@@ -215,10 +276,10 @@ namespace FPlusClone.ViewModels
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
 
+            int targetRepeats = 1;
             foreach (var acc in selectedTaskAccounts)
             {
-                if (acc.Progress == null || acc.Progress == "" || acc.Progress == "Đang chạy..." || acc.Progress == "Đang chạy")
-                    acc.Progress = "0/1";
+                acc.Progress = $"0/{targetRepeats}";
             }
 
             IsRunning = true;
@@ -275,7 +336,12 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchDie.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) acc.Status = "Die";
+                                if (acc != null)
+                                {
+                                    acc.Status = "Die";
+                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
+                                }
                             }
                             
                             var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
@@ -283,7 +349,20 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchProgress.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) { acc.Status = "Thành công"; acc.Progress = "1/1"; }
+                                if (acc != null)
+                                {
+                                    var parts = (acc.Progress ?? "").Split('/');
+                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    {
+                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
+                                    acc.Status = "Thành công";
+                                }
                             }
                             
                             var match2FA = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_2FA_UPDATED\|(.*)");

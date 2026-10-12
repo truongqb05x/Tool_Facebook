@@ -22,7 +22,7 @@ from .post_parser import extract_post_info
 
 def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_config=None, comment_index=0):
     if is_logged_out(driver):
-        print(f"[{uid}] ⚠️ Phát hiện tài khoản đã bị đăng xuất!")
+        print(f"[{uid}] Phát hiện tài khoản đã bị đăng xuất!")
         return "LOGGED_OUT"
 
     try:
@@ -65,7 +65,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             list_item = glnk.find_element(By.XPATH, "./ancestor::div[@role='listitem']")
                             item_text = list_item.text.lower()
                             if "đã yêu cầu" in item_text or "đang chờ" in item_text or "requested" in item_text or "pending" in item_text:
-                                print(f"[{uid}] ⏳ Nhóm {g_id} đang ở trạng thái chờ duyệt. Bỏ qua.")
                                 continue # Bỏ qua không click link này
                         except:
                             pass
@@ -83,7 +82,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             time.sleep(2)
             
         if not group_clicked:
-            print(f"[{uid}] ⚠️ Nhóm {g_id} không nằm trong danh sách đã tham gia. Bỏ qua và lấy ID kế tiếp.")
             return "NOT_JOINED"
         else:
             time.sleep(4)
@@ -100,7 +98,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
         
         current_url = driver.current_url
         if f"facebook.com/{g_id}" in current_url and "/groups/" not in current_url:
-            print(f"[{uid}] 🚫 Nhóm {g_id} bị chặn hoặc không khả dụng (URL: {current_url}). Bỏ qua ID này.")
+            #print(f"[{uid}]  Nhóm {g_id} bị chặn hoặc không khả dụng (URL: {current_url}). Bỏ qua ID này.")
             return False
 
         # Kiểm tra xem có phải nhóm riêng tư hoặc đang chờ duyệt
@@ -127,7 +125,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             pass
             
         if is_private:
-            print(f"[{uid}] 🔒 Nhóm {g_id} là nhóm riêng tư hoặc yêu cầu đang chờ duyệt. Bỏ qua comment.")
+            #print(f"[{uid}] 🔒 Nhóm {g_id} là nhóm riêng tư hoặc yêu cầu đang chờ duyệt. Bỏ qua comment.")
             return "PRIVATE_GROUP"
 
         # Đợi modal (nếu có) xuất hiện, thử nhiều lần trong 8 giây
@@ -191,12 +189,9 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 is_image_comment = True
                 comment_image_path = matched_custom.get("ImagePath", "")
                 comment_text_content = matched_custom.get("Content", "")  # caption (tùy chọn)
-                print(f"[{uid}] 🖼️ Chế độ Ảnh cho group {g_id}: {comment_image_path}")
             else:
                 comment_text_content = matched_custom.get("Content", "") or "Check inbox nhé"
-                print(f"[{uid}] 📝 Chế độ Text cho group {g_id}.")
         else:
-            print(f"[{uid}] ⚠️ Không tìm thấy cấu hình cho group {g_id}. Bỏ qua.")
             return False
 
         if True:
@@ -211,28 +206,47 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 import re
                 # Hàm kiểm tra thời gian
                 def is_valid_time(pt):
+                    if pt == "Không xác định":
+                        return False
+                        
                     pt_lower = pt.lower()
+                    import re
+                    from datetime import datetime
+                    pt_clean = re.sub(r'[\u200B-\u200D\uFEFF\u034F]', '', pt_lower)
+                    
+                    # Cho phép nếu lấy được tooltip chứa ngày hôm nay (dù có chữ "tháng", "ngày", "month", "day")
+                    now = datetime.now()
+                    
+                    # Tiếng Việt
+                    today_str_vi = f"{now.day} tháng {now.month}"
+                    today_str_vi_0 = f"{now.day:02d} tháng {now.month}"
+                    
+                    # Tiếng Anh (VD: October 9, Oct 9)
+                    months_en = ["", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+                    months_en_short = ["", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+                    today_str_en = f"{months_en[now.month]} {now.day}"
+                    today_str_en_short = f"{months_en_short[now.month]} {now.day}"
+                    
+                    valid_today_strings = [
+                        today_str_vi, today_str_vi_0, "hôm nay", 
+                        today_str_en, today_str_en_short, "today"
+                    ]
+                    
+                    if any(s in pt_lower for s in valid_today_strings):
+                        return True
+                    
                     # Invalid keywords
                     invalid_keywords = ["ngày", "tháng", "năm", "day", "month", "year", "tuần", "week", "hôm qua", "yesterday", "days", "months", "years", "weeks"]
                     for kw in invalid_keywords:
-                        if kw in pt_lower:
+                        if kw in pt_lower or kw in pt_clean:
                             return False
                     
                     # Invalid abbreviations: 1d, 2w, 3y
-                    if re.search(r'\b\d+\s*[dwy]\b', pt_lower):
+                    if re.search(r'\b\d+\s*[dwy]\b', pt_lower) or re.search(r'\b\d+\s*[dwy]\b', pt_clean):
                         return False
 
-                    # Valid keywords
-                    valid_keywords = ["giây", "phút", "giờ", "second", "minute", "hour", "vừa xong", "just now", "min", "hr", "sec", "mins", "hrs", "secs"]
-                    for kw in valid_keywords:
-                        if kw in pt_lower:
-                            return True
-                            
-                    # Valid abbreviations: 1h, 2m, 5s
-                    if re.search(r'\b\d+\s*[hms]\b', pt_lower):
-                        return True
-
-                    return False
+                    # Nếu không chứa các từ khóa chắc chắn là bài cũ, thì coi như hợp lệ (kể cả thời gian bị Facebook mã hóa)
+                    return True
                     
                 # Load lịch sử post đã comment
                 history_file = "resources/commented_post_ids.txt"
@@ -284,41 +298,35 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             
                             # Lấy link bài viết và thời gian
                             post_time, post_id, real_post_link = extract_post_info(driver, uid, box_to_comment)
-                            print(f"[{uid}] 🕒 Thời gian đăng: {post_time} | ID: {post_id}")
                             
+                            if post_id and post_id in commented_posts:
+                                close_obstructing_modals(driver, uid)
+                                driver.execute_script("window.scrollBy(0, 400);")
+                                time.sleep(2)
+                                continue
+                                
                             if not is_valid_time(post_time):
                                 if post_time == "Không xác định":
-                                    print(f"[{uid}] ⚠️ Thời gian là 'Không xác định', kiểm tra trạng thái trang...")
                                     # 1. Đóng modal nếu có
                                     close_obstructing_modals(driver, uid)
                                     
                                     # 2. Kiểm tra xem có bị văng ra trang chủ không
                                     curr_url = driver.current_url
                                     if curr_url.rstrip("/") in ["https://www.facebook.com", "https://m.facebook.com"]:
-                                        print(f"[{uid}] ⚠️ Bị văng ra trang chủ, truy cập lại URL group...")
                                         driver.get(target_url)
                                         time.sleep(5)
                                         continue
                                     
                                     # 3. Kiểm tra xem có đúng định dạng URL bài viết mới nhất không
                                     elif "sorting_setting=CHRONOLOGICAL" not in curr_url:
-                                        print(f"[{uid}] ⚠️ URL hiện tại không phải dạng bài viết mới nhất, điều hướng lại...")
                                         driver.get(target_url)
                                         time.sleep(5)
                                         continue
                                     
-                                    print(f"[{uid}] ⚠️ Tiếp tục thực hiện comment dù thời gian không xác định (có thể do khác ngôn ngữ).")
                                 else:
-                                    print(f"[{uid}] ⏭️ Bỏ qua vì thời gian ({post_time}) không thỏa mãn (chứa ngày/tháng/năm).")
                                     driver.execute_script("window.scrollBy(0, 400);")
                                     time.sleep(2)
                                     continue
-                                
-                            if post_id and post_id in commented_posts:
-                                print(f"[{uid}] ⏭️ Bỏ qua vì post_id {post_id} đã được comment trước đó.")
-                                driver.execute_script("window.scrollBy(0, 400);")
-                                time.sleep(2)
-                                continue
                                 
                             # OK, thực hiện comment
                             delay1 = random.randint(1, 10)
@@ -333,7 +341,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             # Kiểm tra URL xem có bị văng ra trang chủ không
                             current_url_check = driver.current_url.strip().rstrip('/')
                             if current_url_check in ("https://www.facebook.com", "https://facebook.com"):
-                                print(f"[{uid}] ⚠️ Bị văng ra trang chủ, tiến hành vào lại group {g_id} và lặp lại logic...")
                                 driver.get(target_url)
                                 time.sleep(5)
                                 break  # Thoát vòng lặp tìm bài viết (scan_idx) để bắt đầu attempt mới
@@ -354,7 +361,9 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             if is_edit_comment == "yes":
                                 with FILE_LOCK:
                                     stt_lines = read_file("resources/stt.txt")
-                                content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
+                                base_content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
+                                auto_str = " ".join([generate_auto_comment() for _ in range(random.randint(1, 3))])
+                                content = f"{base_content} {auto_str}"
                             else:
                                 content = comment_text_content
                             time.sleep(random.uniform(2, 5))
@@ -379,10 +388,8 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 # Sử dụng đường dẫn ảnh cụ thể
                                 chosen_image = comment_image_path
                                 if not chosen_image or not os.path.exists(chosen_image):
-                                    print(f"[{uid}] ❌ File ảnh không tồn tại: {chosen_image}. Bỏ qua.")
                                     return False
                                 chosen_image = os.path.abspath(chosen_image)
-                                print(f"[{uid}] 🖼️ Đính kèm ảnh: {os.path.basename(chosen_image)}")
 
                                 file_input = None
                                 try:
@@ -430,7 +437,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                         ActionChains(driver).send_keys(Keys.ENTER).perform()
                                     time.sleep(15)
                                 else:
-                                    print(f"[{uid}] ❌ Không tìm thấy input ảnh.")
                                     return False
                             else:
                                 driver.execute_script("arguments[0].click(); arguments[0].focus();", comment_input)
@@ -469,22 +475,17 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             
                             if is_edit_comment == "yes" and is_success:
                                 try:
-                                    print(f"[{uid}] 🔍 [DEBUG] Đang truy cập ô sửa comment (active_element)...")
                                     # check_comment_status_after_post đã tự động click nút Chỉnh sửa nếu có cài đặt
                                     box = driver.switch_to.active_element
-                                    print(f"[{uid}] 🔍 [DEBUG] Tag name của ô sửa: {box.tag_name}")
                                     
-                                    print(f"[{uid}] 🔍 [DEBUG] Bắt đầu bôi đen và xóa...")
                                     box.send_keys(Keys.CONTROL, "a")
                                     box.send_keys(Keys.BACKSPACE)
                                     time.sleep(1)
-                                    print(f"[{uid}] ✅ [DEBUG] Đã xóa nội dung cũ thành công.")
                                     
                                     new_content = target_edit_content
                                     if not new_content and not is_image_comment:
                                         new_content = "Check inbox nhé"
                                     
-                                    print(f"[{uid}] 🔄 [DEBUG] Bắt đầu gõ nội dung mới...")
                                     if new_content:
                                         type_human_like(driver, new_content, element=box)
                                         time.sleep(1)
@@ -492,7 +493,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                         chosen_image = comment_image_path
                                         if chosen_image and os.path.exists(chosen_image):
                                             chosen_image = os.path.abspath(chosen_image)
-                                            print(f"[{uid}] 🖼️ Đính kèm ảnh trong lúc sửa: {os.path.basename(chosen_image)}")
                                             file_input = None
                                             try:
                                                 parent_form = box.find_element(By.XPATH, "./ancestor::form")
@@ -515,13 +515,12 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                                 file_input.send_keys(chosen_image)
                                                 time.sleep(10) # Chờ ảnh tải lên
                                             else:
-                                                print(f"[{uid}] ❌ Không tìm thấy input ảnh lúc sửa.")
+                                                pass
 
                                     box.send_keys(Keys.ENTER)
-                                    print(f"[{uid}] ✅ Đã sửa comment thành công.")
+                                    print(f"[{uid}] Đã comment thành công.")
                                     time.sleep(10)
                                 except Exception as e_edit:
-                                    print(f"[{uid}] ⚠️ Lỗi quy trình sửa comment: {e_edit}")
                                     is_success = False
 
                             # Chỉ lưu vào lịch sử nếu thao tác comment hoàn tất thành công và không bị pending/block
@@ -531,7 +530,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                     os.makedirs(os.path.dirname(history_file), exist_ok=True)
                                     with open(history_file, 'a', encoding='utf-8') as f:
                                         f.write(post_id + "\n")
-                                print(f"[{uid}] ✅ Đã lưu post_id {post_id} vào lịch sử.")
 
                             if _status in ("BLOCK_MODAL_DETECTED", "BLOCK_EDIT_DETECTED"): return _status
                             if _status == "MEMBERSHIP_MODAL": return "MEMBERSHIP_MODAL"
@@ -551,7 +549,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             if comment_box_found:
                 return True
             if not is_permalink_fallback:
-                print(f"[{uid}] ⚠️ Không tìm thấy ô comment nào trực tiếp trong nhóm này.")
                 return False
         # --- END DIRECT MODE ---
 
@@ -598,10 +595,8 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 # Sử dụng đường dẫn ảnh cụ thể từ config
                 chosen_image = comment_image_path
                 if not chosen_image or not os.path.exists(chosen_image):
-                    print(f"[{uid}] ❌ File ảnh không tồn tại: {chosen_image}. Bỏ qua.")
                     return False
                 chosen_image = os.path.abspath(chosen_image)
-                print(f"[{uid}] 🖼️ Đính kèm ảnh: {os.path.basename(chosen_image)}")
 
                 # Tìm input[type="file"] đúng của comment bar (tránh nhầm input của ô tạo bài viết)
                 # Ưu tiên tìm trong #focused-state-actions-list (div riêng của comment area)
@@ -635,7 +630,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                         pass
 
                 if not file_input:
-                    print(f"[{uid}] ❌ Không tìm thấy input file của comment để upload ảnh.")
                     return False
 
                 file_input.send_keys(chosen_image)
@@ -659,7 +653,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                     time.sleep(1)
 
                 if not submitted:
-                    print(f"[{uid}] ⚠️ Không tìm thấy nút gửi, thử Enter fallback.")
                     ActionChains(driver).send_keys(Keys.ENTER).perform()
 
                 time.sleep(15)
@@ -672,7 +665,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
 
                 # Gửi
                 ActionChains(driver).send_keys_to_element(comment_input, Keys.ENTER).perform()
-                print(f"[{uid}] ✅ Đã gửi comment (Gõ trong {int(time.time()-time_human_start)}s)")
+                #print(f"[{uid}] ✅ Đã gửi comment (Gõ trong {int(time.time()-time_human_start)}s)")
                 time.sleep(5)
 
             # ===== KIỂM TRA BỊ CHẶN / CHỜ DUYỆT (LINK MODE) =====
@@ -686,25 +679,19 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             # ================= START EDIT & RE-COMMENT =================
             if is_edit_comment == "yes":
                 try:
-                    print(f"[{uid}] 🔄 Đang bắt đầu quy trình Sửa & Re-comment (Bulk Content)...")
                     
-                    print(f"[{uid}] 🔍 [DEBUG] Đang truy cập ô sửa comment (active_element)...")
                     # Xóa cũ, nhập mới qua active_element
                     box = driver.switch_to.active_element
-                    print(f"[{uid}] 🔍 [DEBUG] Tag name của ô sửa: {box.tag_name}")
                     
-                    print(f"[{uid}] 🔍 [DEBUG] Bắt đầu bôi đen và xóa...")
                     box.send_keys(Keys.CONTROL, "a")
                     box.send_keys(Keys.BACKSPACE)
                     time.sleep(1)
-                    print(f"[{uid}] ✅ [DEBUG] Đã xóa nội dung cũ thành công.")
                     
                     # LẤY TOÀN BỘ NỘI DUNG FILE ĐÍCH Hoặc TỪ CONFIG
                     new_content = target_edit_content
                     if not new_content and not is_image_comment:
                         new_content = "Check inbox nhé"
                     
-                    print(f"[{uid}] 🔄 [DEBUG] Bắt đầu gõ nội dung mới...")
                     if new_content:
                         type_human_like(driver, new_content, element=box)
                         time.sleep(1)
@@ -712,7 +699,6 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                         chosen_image = comment_image_path
                         if chosen_image and os.path.exists(chosen_image):
                             chosen_image = os.path.abspath(chosen_image)
-                            print(f"[{uid}] 🖼️ Đính kèm ảnh trong lúc sửa (permalink): {os.path.basename(chosen_image)}")
                             file_input = None
                             try:
                                 parent_form = box.find_element(By.XPATH, "./ancestor::form")
@@ -731,16 +717,15 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 time.sleep(10)
 
                     box.send_keys(Keys.ENTER)
-                    print(f"[{uid}] ✅ Đã sửa comment thành công.")
+                    print(f"[{uid}] Đã comment thành công.")
                     time.sleep(10)
                 except Exception as e_edit:
-                    print(f"[{uid}] ⚠️ Lỗi quy trình sửa comment: {e_edit}")
+                    pass
             else:
-                print(f"[{uid}] ⏳ Đợi 10s trước khi kết thúc quá trình...")
                 time.sleep(10)
             # ===========================================================
             return True # THÀNH CÔNG
 
     except Exception as e:
-        print(f"[{uid}] ❌ Lỗi group cycle: {e}")
+        print(f"[{uid}] Lỗi group cycle: {e}")
     return False # THẤT BẠI

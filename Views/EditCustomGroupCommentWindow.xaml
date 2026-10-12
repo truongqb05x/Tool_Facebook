@@ -24,9 +24,9 @@
         <!-- Loại nội dung -->
         <TextBlock Grid.Row="2" Text="Loại nội dung:" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,8"/>
         <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,14">
-            <RadioButton x:Name="rbText" Content="📝 Bình luận Text" IsChecked="True"
+            <RadioButton x:Name="rbText" Content="Bình luận Text" IsChecked="True"
                          Checked="CommentType_Changed" FontSize="12" Margin="0,0,20,0" VerticalAlignment="Center"/>
-            <RadioButton x:Name="rbImage" Content="🖼 Đính kèm Ảnh"
+            <RadioButton x:Name="rbImage" Content="Đính kèm Ảnh"
                          Checked="CommentType_Changed" FontSize="12" VerticalAlignment="Center"/>
         </StackPanel>
 

@@ -444,15 +444,10 @@ namespace FPlusClone.ViewModels
             
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
             
+            int targetRepeats = (IsRepeat && RepeatCount > 0) ? RepeatCount : 1;
             foreach (var acc in selectedTaskAccounts)
             {
-                acc.Progress = "Đang chạy...";
-            }
-
-            foreach (var acc in selectedTaskAccounts)
-            {
-                if (acc.Progress == null || acc.Progress == "" || acc.Progress == "Đang chạy..." || acc.Progress == "Đang chạy")
-                    acc.Progress = "0/1";
+                acc.Progress = $"0/{targetRepeats}";
             }
 
             IsRunning = true;
@@ -525,7 +520,17 @@ namespace FPlusClone.ViewModels
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
                                 if (acc != null)
                                 {
-                                    acc.Progress = "Nuôi tài khoản hoàn tất";
+                                    var parts = (acc.Progress ?? "").Split('/');
+                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    {
+                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
+                                    acc.Status = "Hoàn thành";
                                 }
                             }
 

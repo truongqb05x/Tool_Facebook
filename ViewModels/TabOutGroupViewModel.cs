@@ -13,22 +13,51 @@ namespace FPlusClone.ViewModels
         public bool IsOutModeAll
         {
             get => _isOutModeAll;
-            set { if (_isOutModeAll != value) { _isOutModeAll = value; OnPropertyChanged(); } }
+            set 
+            { 
+                if (_isOutModeAll != value) 
+                { 
+                    _isOutModeAll = value; 
+                    OnPropertyChanged(); 
+                    OnPropertyChanged(nameof(IsIdListBoxVisible));
+                    OnPropertyChanged(nameof(OutGroupMode));
+                } 
+            }
         }
 
         private bool _isOutModeList = false;
         public bool IsOutModeList
         {
             get => _isOutModeList;
-            set { if (_isOutModeList != value) { _isOutModeList = value; OnPropertyChanged(); } }
+            set 
+            { 
+                if (_isOutModeList != value) 
+                { 
+                    _isOutModeList = value; 
+                    OnPropertyChanged(); 
+                    OnPropertyChanged(nameof(IsIdListBoxVisible));
+                    OnPropertyChanged(nameof(OutGroupMode));
+                } 
+            }
         }
 
         private bool _isOutModeExceptList = false;
         public bool IsOutModeExceptList
         {
             get => _isOutModeExceptList;
-            set { if (_isOutModeExceptList != value) { _isOutModeExceptList = value; OnPropertyChanged(); } }
+            set 
+            { 
+                if (_isOutModeExceptList != value) 
+                { 
+                    _isOutModeExceptList = value; 
+                    OnPropertyChanged(); 
+                    OnPropertyChanged(nameof(IsIdListBoxVisible));
+                    OnPropertyChanged(nameof(OutGroupMode));
+                } 
+            }
         }
+
+        public bool IsIdListBoxVisible => !IsOutModeAll;
 
         // Helper cho Python (0: Tất cả, 1: Theo danh sách, 2: Ngoại trừ danh sách)
         public int OutGroupMode => IsOutModeAll ? 0 : IsOutModeList ? 1 : 2;
@@ -81,9 +110,61 @@ namespace FPlusClone.ViewModels
 
         public TabOutGroupViewModel()
         {
+            LoadUIConfig();
             LoadGroupIdsCommand = new RelayCommand(_ => ExecuteLoadGroupIds());
             StartTaskCommand = new RelayCommand(_ => ExecuteStartTask(), _ => !IsRunning);
             StopTaskCommand = new RelayCommand(_ => ExecuteStopTask(), _ => IsRunning);
+        }
+
+        private void SaveUIConfig()
+        {
+            try
+            {
+                var config = new System.Collections.Generic.Dictionary<string, object>
+                {
+                    { "IsOutModeAll", IsOutModeAll },
+                    { "IsOutModeList", IsOutModeList },
+                    { "IsOutModeExceptList", IsOutModeExceptList },
+                    { "GroupUids", GroupUids ?? "" },
+                    { "DelayMin", DelayMin },
+                    { "DelayMax", DelayMax },
+                    { "MaxThreads", MaxThreads },
+                    { "IsResetDcom", IsResetDcom },
+                    { "ResetDcomAfter", ResetDcomAfter },
+                    { "IsRepeat", IsRepeat },
+                    { "RepeatCount", RepeatCount }
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(config);
+                System.IO.File.WriteAllText("out_group_ui_settings.json", json);
+            }
+            catch { }
+        }
+
+        private void LoadUIConfig()
+        {
+            try
+            {
+                if (System.IO.File.Exists("out_group_ui_settings.json"))
+                {
+                    string json = System.IO.File.ReadAllText("out_group_ui_settings.json");
+                    var config = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>(json);
+                    if (config != null)
+                    {
+                        if (config.TryGetValue("IsOutModeAll", out var v)) IsOutModeAll = v.GetBoolean();
+                        if (config.TryGetValue("IsOutModeList", out v)) IsOutModeList = v.GetBoolean();
+                        if (config.TryGetValue("IsOutModeExceptList", out v)) IsOutModeExceptList = v.GetBoolean();
+                        if (config.TryGetValue("GroupUids", out v)) GroupUids = v.GetString() ?? "";
+                        if (config.TryGetValue("DelayMin", out v)) DelayMin = v.GetInt32();
+                        if (config.TryGetValue("DelayMax", out v)) DelayMax = v.GetInt32();
+                        if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
+                        if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
+                        if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
+                        if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
+                        if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ExecuteLoadGroupIds()
@@ -136,10 +217,12 @@ namespace FPlusClone.ViewModels
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            SaveUIConfig();
 
-            if (OutGroupMode == 1 && string.IsNullOrWhiteSpace(GroupUids))
+            if (!IsOutModeAll && string.IsNullOrWhiteSpace(GroupUids))
             {
-                System.Windows.MessageBox.Show("Vui lòng nhập danh sách Group ID/Link khi chọn chế độ này!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                string modeName = IsOutModeList ? "Rời nhóm theo danh sách ID" : "Rời nhóm ngoại trừ danh sách ID";
+                System.Windows.MessageBox.Show($"Vui lòng nhập danh sách Group ID / Link khi chọn chế độ '{modeName}'!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return;
             }
 
@@ -164,13 +247,21 @@ namespace FPlusClone.ViewModels
                     .ToList();
             }
 
+            var groupList = !IsOutModeAll
+                ? GroupUids?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct()
+                    .ToList() ?? new System.Collections.Generic.List<string>()
+                : new System.Collections.Generic.List<string>();
+
             var fullConfig = new
             {
                 MaxThreads = MaxThreads,
                 DelayAccountMin = DelayMin,
                 DelayAccountMax = DelayMax,
                 OutGroupMode = OutGroupMode,
-                GroupUids = GroupUids?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries).ToList() ?? new System.Collections.Generic.List<string>(),
+                GroupUids = groupList,
                 SelectedAccountsInfo = accountLines,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
@@ -182,10 +273,10 @@ namespace FPlusClone.ViewModels
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
 
+            int targetRepeats = 1;
             foreach (var acc in selectedTaskAccounts)
             {
-                if (acc.Progress == null || acc.Progress == "" || acc.Progress == "Đang chạy..." || acc.Progress == "Đang chạy")
-                    acc.Progress = "0/1";
+                acc.Progress = $"0/{targetRepeats}";
             }
 
             IsRunning = true;
@@ -242,7 +333,33 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchDie.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) acc.Status = "Die";
+                                if (acc != null)
+                                {
+                                    acc.Status = "Die";
+                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
+                                }
+                            }
+
+                            var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
+                            if (matchProgress.Success)
+                            {
+                                string uidStr = matchProgress.Groups[1].Value.Trim();
+                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
+                                if (acc != null)
+                                {
+                                    var parts = (acc.Progress ?? "").Split('/');
+                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    {
+                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
+                                    acc.Status = "Thành công";
+                                }
                             }
                         });
                     }

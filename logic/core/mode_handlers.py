@@ -40,7 +40,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
 
                 
         print(f"[{uid}] Nuôi tài khoản hoàn tất.")
-        #print(f"[{uid}] UI_PROGRESS_SUCCESS")
+        print(f"[{uid}] UI_PROGRESS_SUCCESS")
         return True
 
     if execution_mode == 4:
@@ -60,10 +60,11 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 print(f"[{uid}]  Đã thử hết toàn bộ danh sách keyword.")
                 break
             
-            result = process_keyword_search(driver, uid, kw, is_edit_comment)
+            result = process_keyword_search(driver, uid, kw, is_edit_comment, task_config=task_config)
             if result is True:
                 success_count += 1
                 print(f"[{uid}]  Đã hoàn thành {success_count}/{max_comments} comment keyword.")
+                print(f"[{uid}] UI_PROGRESS_SUCCESS")
             
             if success_count >= max_comments: break
             time.sleep(random.randint(15, 30))
@@ -91,6 +92,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                     continue
                 elif success:
                     print(f"[{uid}] Đã join {gid}")
+                    print(f"[{uid}] UI_PROGRESS_SUCCESS")
                 else:
                     print(f"[{uid}] ⚠️ Lỗi khi tham gia {gid}, tiến hành thử lại...")
                     # Kiểm tra xem driver còn sống không
@@ -199,6 +201,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
         #print(f"[{uid}]  MODE 7: Rời nhóm (Out Group)...")
         out_groups_by_mode(driver, uid, out_group_mode, out_group_list)
         print(f"[{uid}]  MODE 7: Hoàn thành.")
+        print(f"[{uid}] UI_PROGRESS_SUCCESS")
         return True
 
     if execution_mode == 8:
@@ -223,6 +226,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             if result is True:
                 success_count += 1
                 print(f"[{uid}]  Comment thành công page: {page_id}")
+                print(f"[{uid}] UI_PROGRESS_SUCCESS")
                 
                 # Check max_comments
                 if success_count >= max_comments:
@@ -396,6 +400,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             do_change_2fa(driver, uid, password, fa2_secret)
             time.sleep(random.randint(3, 5))
             
+        if result:
+            print(f"[{uid}] UI_PROGRESS_SUCCESS")
         return result
 
 

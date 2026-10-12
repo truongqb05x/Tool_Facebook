@@ -50,13 +50,13 @@ def extract_post_info(driver, uid, box_to_comment):
                     break
                 
                 ActionChains(driver).move_to_element(link).perform()
-                print(f"[{uid}] 🔍 [DEBUG] Đang hover thẻ <a>... Href ban đầu: {link.get_attribute('href')}")
+                #print(f"[{uid}] 🔍 [DEBUG] Đang hover thẻ <a>... Href ban đầu: {link.get_attribute('href')}")
                 
                 href_after_hover = None
                 for step in range(20):
                     time.sleep(0.5)
                     href_after_hover = link.get_attribute("href")
-                    print(f"[{uid}] 🔍 [DEBUG] Href đang chờ (bước {step + 1}): {href_after_hover}")
+                    #print(f"[{uid}] 🔍 [DEBUG] Href đang chờ (bước {step + 1}): {href_after_hover}")
                     if href_after_hover and ("/posts/" in href_after_hover or "/permalink/" in href_after_hover):
                         break
                         
@@ -70,23 +70,78 @@ def extract_post_info(driver, uid, box_to_comment):
                 
         if post_time == "Không xác định" and found_link_element:
             try:
-                pt = found_link_element.text.strip()
+                pt = driver.execute_script("""
+                    var link = arguments[0];
+                    var possibleTexts = [];
+                    
+                    // 1. Try aria-labelledby on the link itself
+                    var labelId = link.getAttribute('aria-labelledby');
+                    if (labelId) {
+                        var ids = labelId.split(' ');
+                        for (var i=0; i<ids.length; i++) {
+                            var el = document.getElementById(ids[i]);
+                            if (el && el.textContent) {
+                                var t = el.textContent.trim();
+                                if (t.length > 0 && t.length < 50 && t.indexOf('\\n') === -1) {
+                                    possibleTexts.push(t);
+                                }
+                            }
+                        }
+                    }
+                    
+                    // 2. Try internal elements with aria-labelledby
+                    var span = link.querySelector('[aria-labelledby]');
+                    if (span) {
+                        var lId = span.getAttribute('aria-labelledby');
+                        if (lId) {
+                            var ids = lId.split(' ');
+                            for (var i=0; i<ids.length; i++) {
+                                var el = document.getElementById(ids[i]);
+                                if (el && el.textContent) {
+                                    var t = el.textContent.trim();
+                                    if (t.length > 0 && t.length < 50 && t.indexOf('\\n') === -1) {
+                                        possibleTexts.push(t);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    // 3. Try shadow DOM or specific aria-hidden divs previous to the link
+                    var prev = link.previousElementSibling;
+                    if (prev && prev.getAttribute('aria-hidden') === 'true') {
+                        possibleTexts.push(prev.textContent.trim());
+                    }
+                    
+                    return possibleTexts.length > 0 ? possibleTexts[0] : '';
+                """, found_link_element)
+                
+                # NẾU JS TRẢ VỀ TEXT BỊ MÃ HÓA -> XOÁ ĐỂ CHẠY XUỐNG BƯỚC TOOLTIP
+                if pt and ("\n" in pt or "͏" in pt or "\u034f" in pt):
+                    pt = ""
+                
                 if not pt:
                     pt = found_link_element.get_attribute("aria-label") or ""
                     pt = pt.strip()
-                if not pt:
-                    try:
-                        labeled_span = found_link_element.find_element(By.XPATH, ".//*[@aria-labelledby]")
-                        label_id = labeled_span.get_attribute("aria-labelledby")
-                        if label_id:
-                            label_el = driver.find_element(By.ID, label_id)
-                            pt = label_el.text.strip()
-                    except: pass
+                    
                 if not pt:
                     try:
                         tooltips = driver.find_elements(By.XPATH, "//div[@role='tooltip']//span[@dir='auto']")
-                        if tooltips: pt = tooltips[-1].text.strip()
+                        if tooltips: pt = tooltips[-1].get_attribute("textContent").strip()
                     except: pass
+                
+                # Lọc bỏ rác nếu pt vẫn đang chứa text mã hóa
+                if not pt:
+                    raw_text = found_link_element.text.strip()
+                    if "\n" in raw_text or "\u034f" in raw_text or len(raw_text) > 40:
+                        pt = "Không xác định"
+                    else:
+                        pt = raw_text
+                else:
+                    # Nếu pt lấy được từ JS/Tooltip nhưng bị mã hóa
+                    if "\n\n" in pt or "͏" in pt or "\u034f" in pt:
+                        pt = "Không xác định"
+                
                 if pt: post_time = pt
             except: pass
             
@@ -102,7 +157,7 @@ def extract_post_info(driver, uid, box_to_comment):
             if match: post_id = match.group(1)
             else: post_id = real_post_link.rstrip("/").split("/")[-1]
     except Exception as e:
-        print(f"[{uid}] ⚠️ Lỗi khi bóc tách container/link: {e}")
+        print(f"[{uid}]  Lỗi khi bóc tách container/link: {e}")
         pass
     
     return post_time, post_id, real_post_link

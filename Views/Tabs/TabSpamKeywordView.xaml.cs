@@ -23,5 +23,13 @@ namespace FPlusClone.Views.Tabs
                 }
             }
         }
+
+        private void BtnAdvancedSettings_Click(object sender, RoutedEventArgs e)
+        {
+            var settingsWindow = new FPlusClone.Views.SpamKeywordSettingsWindow();
+            settingsWindow.DataContext = this.DataContext;
+            settingsWindow.Owner = Window.GetWindow(this);
+            settingsWindow.ShowDialog();
+        }
     }
 }

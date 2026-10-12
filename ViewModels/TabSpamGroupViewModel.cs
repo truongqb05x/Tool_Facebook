@@ -182,6 +182,8 @@ namespace FPlusClone.ViewModels
                 { "ConfigBeforePost", ConfigBeforePost },
                 { "ActionAfterPost", ActionAfterPost },
                 { "ConfigAfterPost", ConfigAfterPost },
+                { "DelayMin", DelayMin },
+                { "DelayMax", DelayMax },
                 { "DelayAccountMin", DelayAccountMin },
                 { "DelayAccountMax", DelayAccountMax },
                 { "IsResetDcom", IsResetDcom },
@@ -211,6 +213,8 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("ConfigBeforePost", out v)) ConfigBeforePost = System.Text.Json.JsonSerializer.Deserialize<FPlusClone.Models.ActionConfig>(v.GetRawText());
                         if (config.TryGetValue("ActionAfterPost", out v)) ActionAfterPost = v.GetBoolean();
                         if (config.TryGetValue("ConfigAfterPost", out v)) ConfigAfterPost = System.Text.Json.JsonSerializer.Deserialize<FPlusClone.Models.ActionConfig>(v.GetRawText());
+                        if (config.TryGetValue("DelayMin", out v)) DelayMin = v.GetInt32();
+                        if (config.TryGetValue("DelayMax", out v)) DelayMax = v.GetInt32();
                         if (config.TryGetValue("DelayAccountMin", out v)) DelayAccountMin = v.GetInt32();
                         if (config.TryGetValue("DelayAccountMax", out v)) DelayAccountMax = v.GetInt32();
                         if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
@@ -350,8 +354,9 @@ namespace FPlusClone.ViewModels
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
 
+            int targetRepeats = (IsRepeat && RepeatCount > 0) ? RepeatCount : 1;
             foreach (var acc in selectedTaskAccounts)
-                acc.Progress = $"0/{MaxComments}";
+                acc.Progress = $"0/{targetRepeats}";
 
             IsRunning = true;
             StatusText = "Đang chạy";
@@ -425,9 +430,16 @@ namespace FPlusClone.ViewModels
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
                                 if (acc != null)
                                 {
-                                    var parts = acc.Progress.Split('/');
+                                    var parts = (acc.Progress ?? "").Split('/');
                                     if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
-                                        acc.Progress = $"{currentSuccess + 1}/{MaxComments}";
+                                    {
+                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
                                 }
                             }
 

@@ -4,24 +4,20 @@ using System.Linq;
 using Microsoft.Win32;
 using System.IO;
 using FPlusClone.Views;
+using FPlusClone.Models;
 
 namespace FPlusClone.ViewModels
 {
     public class TabSpamKeywordViewModel : BaseTabViewModel
     {
-        private string _commentsText = "";
-        public string CommentsText
-        {
-            get => _commentsText;
-            set { if (_commentsText != value) { _commentsText = value; OnPropertyChanged(); } }
-        }
+        public ObservableCollection<KeywordCommentModel> KeywordCommentsList { get; set; } 
+            = new ObservableCollection<KeywordCommentModel>();
 
-        private string _keywordList = "";
-        public string KeywordList
-        {
-            get => _keywordList;
-            set { if (_keywordList != value) { _keywordList = value; OnPropertyChanged(); } }
-        }
+        public ObservableCollection<KeywordItemModel> KeywordsList { get; set; } 
+            = new ObservableCollection<KeywordItemModel>();
+
+        private readonly string customKeywordCommentsFilePath = "custom_keyword_comments.txt";
+        private readonly string customKeywordsFilePath = "custom_keywords.txt";
 
         private int _maxCommentsPerAcc = 5;
         public int MaxCommentsPerAcc
@@ -72,25 +68,212 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
+        public ICommand AddKeywordCommentCommand { get; }
+        public ICommand EditKeywordCommentCommand { get; }
+        public ICommand DeleteKeywordCommentCommand { get; }
+
+        public ICommand AddKeywordCommand { get; }
+        public ICommand EditKeywordCommand { get; }
+        public ICommand DeleteKeywordCommand { get; }
         public ICommand LoadKeywordsCommand { get; }
+
         public ICommand StartTaskCommand { get; }
         public ICommand StopTaskCommand { get; }
 
         public TabSpamKeywordViewModel()
         {
-            LoadKeywordsCommand = new RelayCommand(_ => ExecuteLoadKeywords());
+            LoadData();
+            LoadUIConfig();
+
+            AddKeywordCommentCommand = new RelayCommand(_ =>
+            {
+                var window = new EditKeywordCommentWindow()
+                {
+                    Owner = System.Windows.Application.Current.MainWindow
+                };
+                if (window.ShowDialog() == true)
+                {
+                    KeywordCommentsList.Add(new KeywordCommentModel
+                    {
+                        Content = window.CommentContent,
+                        CommentType = window.CommentType,
+                        ImagePath = window.ImagePath
+                    });
+                    SaveKeywordComments();
+                }
+            });
+
+            EditKeywordCommentCommand = new RelayCommand(obj =>
+            {
+                if (obj is KeywordCommentModel oldComment)
+                {
+                    var window = new EditKeywordCommentWindow(oldComment.Content, oldComment.CommentType, oldComment.ImagePath)
+                    {
+                        Owner = System.Windows.Application.Current.MainWindow
+                    };
+                    if (window.ShowDialog() == true)
+                    {
+                        oldComment.Content = window.CommentContent;
+                        oldComment.CommentType = window.CommentType;
+                        oldComment.ImagePath = window.ImagePath;
+                        SaveKeywordComments();
+                    }
+                }
+            });
+
+            DeleteKeywordCommentCommand = new RelayCommand(obj =>
+            {
+                if (obj is KeywordCommentModel comment)
+                {
+                    KeywordCommentsList.Remove(comment);
+                    SaveKeywordComments();
+                }
+            });
+
+            AddKeywordCommand = new RelayCommand(_ =>
+            {
+                var window = new EditKeywordWindow()
+                {
+                    Owner = System.Windows.Application.Current.MainWindow
+                };
+                if (window.ShowDialog() == true)
+                {
+                    foreach (var kw in window.KeywordsList)
+                    {
+                        if (!KeywordsList.Any(k => k.Keyword.Equals(kw, System.StringComparison.OrdinalIgnoreCase)))
+                        {
+                            KeywordsList.Add(new KeywordItemModel { Keyword = kw });
+                        }
+                    }
+                    SaveKeywords();
+                }
+            });
+
+            EditKeywordCommand = new RelayCommand(obj =>
+            {
+                if (obj is KeywordItemModel oldKw)
+                {
+                    var window = new EditKeywordWindow(oldKw.Keyword)
+                    {
+                        Owner = System.Windows.Application.Current.MainWindow
+                    };
+                    if (window.ShowDialog() == true && !string.IsNullOrWhiteSpace(window.SingleKeyword))
+                    {
+                        oldKw.Keyword = window.SingleKeyword;
+                        SaveKeywords();
+                    }
+                }
+            });
+
+            DeleteKeywordCommand = new RelayCommand(obj =>
+            {
+                if (obj is KeywordItemModel kw)
+                {
+                    KeywordsList.Remove(kw);
+                    SaveKeywords();
+                }
+            });
+
+            LoadKeywordsCommand = new RelayCommand(_ =>
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog();
+                dialog.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
+                if (dialog.ShowDialog() == true)
+                {
+                    var lines = File.ReadAllLines(dialog.FileName);
+                    foreach (var l in lines)
+                    {
+                        string kw = l.Trim();
+                        if (!string.IsNullOrEmpty(kw) && !KeywordsList.Any(k => k.Keyword.Equals(kw, System.StringComparison.OrdinalIgnoreCase)))
+                        {
+                            KeywordsList.Add(new KeywordItemModel { Keyword = kw });
+                        }
+                    }
+                    SaveKeywords();
+                }
+            });
+
             StartTaskCommand = new RelayCommand(_ => ExecuteStartTask(), _ => !IsRunning);
             StopTaskCommand = new RelayCommand(_ => ExecuteStopTask(), _ => IsRunning);
         }
 
-        private void ExecuteLoadKeywords()
+        private void LoadData()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog();
-            dialog.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
-            if (dialog.ShowDialog() == true)
+            // Load Comments
+            if (File.Exists(customKeywordCommentsFilePath))
             {
-                KeywordList = File.ReadAllText(dialog.FileName);
+                var lines = File.ReadAllLines(customKeywordCommentsFilePath);
+                foreach (var line in lines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        var parts = line.Split(new[] { '|' }, 3);
+                        string commentType = parts.Length > 0 ? parts[0] : "Text";
+                        string imagePath = parts.Length > 1 ? parts[1] : "";
+                        string content = parts.Length > 2 ? parts[2].Replace("[NEWLINE]", "\n") : "";
+
+                        if (commentType != "Text" && commentType != "Image")
+                        {
+                            content = (commentType + (imagePath.Length > 0 ? "|" + imagePath : "") + (content.Length > 0 ? "|" + content : "")).Replace("[NEWLINE]", "\n");
+                            commentType = "Text";
+                            imagePath = "";
+                        }
+
+                        KeywordCommentsList.Add(new KeywordCommentModel
+                        {
+                            CommentType = commentType,
+                            ImagePath = imagePath,
+                            Content = content
+                        });
+                    }
+                }
             }
+            else if (File.Exists("resources/edit_stt.txt"))
+            {
+                string oldContent = File.ReadAllText("resources/edit_stt.txt").Trim();
+                if (!string.IsNullOrEmpty(oldContent))
+                {
+                    KeywordCommentsList.Add(new KeywordCommentModel { Content = oldContent, CommentType = "Text" });
+                }
+            }
+
+            // Load Keywords
+            if (File.Exists(customKeywordsFilePath))
+            {
+                var lines = File.ReadAllLines(customKeywordsFilePath);
+                foreach (var line in lines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        KeywordsList.Add(new KeywordItemModel { Keyword = line.Trim() });
+                    }
+                }
+            }
+            else if (File.Exists("resources/keyword.txt"))
+            {
+                var lines = File.ReadAllLines("resources/keyword.txt");
+                foreach (var line in lines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        KeywordsList.Add(new KeywordItemModel { Keyword = line.Trim() });
+                    }
+                }
+            }
+        }
+
+        private void SaveKeywordComments()
+        {
+            var lines = KeywordCommentsList.Select(c =>
+                $"{c.CommentType}|{c.ImagePath ?? ""}|{c.Content?.Replace("\r", "")?.Replace("\n", "[NEWLINE]")}"
+            ).ToArray();
+            File.WriteAllLines(customKeywordCommentsFilePath, lines);
+        }
+
+        private void SaveKeywords()
+        {
+            var lines = KeywordsList.Select(k => k.Keyword?.Trim()).Where(k => !string.IsNullOrEmpty(k)).ToArray();
+            File.WriteAllLines(customKeywordsFilePath, lines);
         }
 
         private bool _isRunning = false;
@@ -130,13 +313,67 @@ namespace FPlusClone.ViewModels
 
         private System.Diagnostics.Process _runningProcess;
 
+        private void SaveUIConfig()
+        {
+            try
+            {
+                var config = new System.Collections.Generic.Dictionary<string, object>
+                {
+                    { "MaxCommentsPerAcc", MaxCommentsPerAcc },
+                    { "DelayMin", DelayMin },
+                    { "DelayMax", DelayMax },
+                    { "EditAfterPost", EditAfterPost },
+                    { "MaxThreads", MaxThreads },
+                    { "IsResetDcom", IsResetDcom },
+                    { "ResetDcomAfter", ResetDcomAfter },
+                    { "IsRepeat", IsRepeat },
+                    { "RepeatCount", RepeatCount }
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(config);
+                System.IO.File.WriteAllText("spam_keyword_ui_settings.json", json);
+            }
+            catch { }
+        }
+
+        private void LoadUIConfig()
+        {
+            try
+            {
+                if (System.IO.File.Exists("spam_keyword_ui_settings.json"))
+                {
+                    string json = System.IO.File.ReadAllText("spam_keyword_ui_settings.json");
+                    var config = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>(json);
+                    if (config != null)
+                    {
+                        if (config.TryGetValue("MaxCommentsPerAcc", out var v)) MaxCommentsPerAcc = v.GetInt32();
+                        if (config.TryGetValue("DelayMin", out v)) DelayMin = v.GetInt32();
+                        if (config.TryGetValue("DelayMax", out v)) DelayMax = v.GetInt32();
+                        if (config.TryGetValue("EditAfterPost", out v)) EditAfterPost = v.GetBoolean();
+                        if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
+                        if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
+                        if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
+                        if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
+                        if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                    }
+                }
+            }
+            catch { }
+        }
+
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            SaveUIConfig();
 
-            if (string.IsNullOrWhiteSpace(KeywordList))
+            if (KeywordsList.Count == 0)
             {
-                System.Windows.MessageBox.Show("Vui lòng nhập danh sách Từ khóa!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show("Vui lòng thêm ít nhất một Từ khóa!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            if (KeywordCommentsList.Count == 0)
+            {
+                System.Windows.MessageBox.Show("Vui lòng thêm ít nhất một Nội dung comment!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return;
             }
 
@@ -168,7 +405,13 @@ namespace FPlusClone.ViewModels
                 DelayAccountMin = DelayMin,
                 DelayAccountMax = DelayMax,
                 EditAfterPost = EditAfterPost,
-                KeywordList = KeywordList?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries).ToList() ?? new System.Collections.Generic.List<string>(),
+                KeywordList = KeywordsList.Select(k => k.Keyword.Trim()).Where(k => !string.IsNullOrEmpty(k)).ToList(),
+                CommentsList = KeywordCommentsList.Select(c => new
+                {
+                    c.CommentType,
+                    c.ImagePath,
+                    c.Content
+                }).ToList(),
                 SelectedAccountsInfo = accountLines,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
@@ -180,10 +423,10 @@ namespace FPlusClone.ViewModels
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
 
+            int targetRepeats = 1;
             foreach (var acc in selectedTaskAccounts)
             {
-                if (acc.Progress == null || acc.Progress == "" || acc.Progress == "Đang chạy..." || acc.Progress == "Đang chạy")
-                    acc.Progress = "0/1";
+                acc.Progress = $"0/{targetRepeats}";
             }
 
             IsRunning = true;
@@ -208,7 +451,9 @@ namespace FPlusClone.ViewModels
                 string resourcesDir = System.IO.Path.Combine(baseDir, "resources");
                 if (!System.IO.Directory.Exists(resourcesDir)) System.IO.Directory.CreateDirectory(resourcesDir);
                 string editSttPath = System.IO.Path.Combine(resourcesDir, "edit_stt.txt");
-                System.IO.File.WriteAllText(editSttPath, CommentsText ?? "");
+                var firstText = KeywordCommentsList.FirstOrDefault(c => c.CommentType == "Text" && !string.IsNullOrWhiteSpace(c.Content))?.Content
+                                ?? KeywordCommentsList.FirstOrDefault()?.Content ?? "";
+                System.IO.File.WriteAllText(editSttPath, firstText);
 
                 _runningProcess.StartInfo = new System.Diagnostics.ProcessStartInfo
                 {
@@ -245,7 +490,12 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchDie.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) acc.Status = "Die";
+                                if (acc != null)
+                                {
+                                    acc.Status = "Die";
+                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
+                                }
                             }
                             
                             var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
@@ -253,7 +503,20 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchProgress.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) { acc.Status = "Thành công"; acc.Progress = "1/1"; }
+                                if (acc != null)
+                                {
+                                    var parts = (acc.Progress ?? "").Split('/');
+                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    {
+                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
+                                    acc.Status = "Thành công";
+                                }
                             }
                         });
                     }
@@ -311,6 +574,7 @@ namespace FPlusClone.ViewModels
             {
                 try { _runningProcess.Kill(); } catch { }
             }
+
             try
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -331,7 +595,7 @@ namespace FPlusClone.ViewModels
             catch { }
 
             IsRunning = false;
-            StatusText = "Đã dừng";
+            StatusText = "Đang dừng";
             Log("Đã dừng spam từ khóa.");
         }
     }

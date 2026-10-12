@@ -99,9 +99,67 @@ namespace FPlusClone.ViewModels
 
         public TabSpamPageViewModel()
         {
+            LoadUIConfig();
             StartTaskCommand = new RelayCommand(_ => ExecuteStartTask(), _ => !IsRunning);
             StopTaskCommand = new RelayCommand(_ => ExecuteStopTask(), _ => IsRunning);
             SelectImageFolderCommand = new RelayCommand(_ => ExecuteSelectImageFolder());
+        }
+
+        private void SaveUIConfig()
+        {
+            try
+            {
+                var config = new System.Collections.Generic.Dictionary<string, object>
+                {
+                    { "PageList", PageList ?? "" },
+                    { "CommentsText", CommentsText ?? "" },
+                    { "ImageFolderPath", ImageFolderPath ?? "" },
+                    { "IsTextComment", IsTextComment },
+                    { "IsImageComment", IsImageComment },
+                    { "MaxComments", MaxComments },
+                    { "DelayMin", DelayMin },
+                    { "DelayMax", DelayMax },
+                    { "IsDeleteAfterComment", IsDeleteAfterComment },
+                    { "MaxThreads", MaxThreads },
+                    { "IsResetDcom", IsResetDcom },
+                    { "ResetDcomAfter", ResetDcomAfter },
+                    { "IsRepeat", IsRepeat },
+                    { "RepeatCount", RepeatCount }
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(config);
+                System.IO.File.WriteAllText("spam_page_ui_settings.json", json);
+            }
+            catch { }
+        }
+
+        private void LoadUIConfig()
+        {
+            try
+            {
+                if (System.IO.File.Exists("spam_page_ui_settings.json"))
+                {
+                    string json = System.IO.File.ReadAllText("spam_page_ui_settings.json");
+                    var config = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>(json);
+                    if (config != null)
+                    {
+                        if (config.TryGetValue("PageList", out var v)) PageList = v.GetString() ?? "";
+                        if (config.TryGetValue("CommentsText", out v)) CommentsText = v.GetString() ?? "";
+                        if (config.TryGetValue("ImageFolderPath", out v)) ImageFolderPath = v.GetString() ?? "";
+                        if (config.TryGetValue("IsTextComment", out v)) IsTextComment = v.GetBoolean();
+                        if (config.TryGetValue("IsImageComment", out v)) IsImageComment = v.GetBoolean();
+                        if (config.TryGetValue("MaxComments", out v)) MaxComments = v.GetInt32();
+                        if (config.TryGetValue("DelayMin", out v)) DelayMin = v.GetInt32();
+                        if (config.TryGetValue("DelayMax", out v)) DelayMax = v.GetInt32();
+                        if (config.TryGetValue("IsDeleteAfterComment", out v)) IsDeleteAfterComment = v.GetBoolean();
+                        if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
+                        if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
+                        if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
+                        if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
+                        if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ExecuteSelectImageFolder()
@@ -156,6 +214,7 @@ namespace FPlusClone.ViewModels
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            SaveUIConfig();
 
             if (string.IsNullOrWhiteSpace(PageList))
             {
@@ -205,10 +264,10 @@ namespace FPlusClone.ViewModels
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
 
+            int targetRepeats = 1;
             foreach (var acc in selectedTaskAccounts)
             {
-                if (acc.Progress == null || acc.Progress == "" || acc.Progress == "Đang chạy..." || acc.Progress == "Đang chạy")
-                    acc.Progress = "0/1";
+                acc.Progress = $"0/{targetRepeats}";
             }
 
             IsRunning = true;
@@ -270,7 +329,12 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchDie.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) acc.Status = "Die";
+                                if (acc != null)
+                                {
+                                    acc.Status = "Die";
+                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
+                                }
                             }
                             
                             var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
@@ -278,7 +342,20 @@ namespace FPlusClone.ViewModels
                             {
                                 string uidStr = matchProgress.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) { acc.Status = "Thành công"; acc.Progress = "1/1"; }
+                                if (acc != null)
+                                {
+                                    var parts = (acc.Progress ?? "").Split('/');
+                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    {
+                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
+                                    acc.Status = "Thành công";
+                                }
                             }
                         });
                     }

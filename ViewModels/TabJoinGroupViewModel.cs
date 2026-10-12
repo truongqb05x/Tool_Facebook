@@ -57,9 +57,55 @@ namespace FPlusClone.ViewModels
 
         public TabJoinGroupViewModel()
         {
+            LoadUIConfig();
             LoadGroupIdsCommand = new RelayCommand(_ => ExecuteLoadGroupIds());
             StartTaskCommand = new RelayCommand(_ => ExecuteStartTask(), _ => !IsRunning);
             StopTaskCommand = new RelayCommand(_ => ExecuteStopTask(), _ => IsRunning);
+        }
+
+        private void SaveUIConfig()
+        {
+            try
+            {
+                var config = new System.Collections.Generic.Dictionary<string, object>
+                {
+                    { "GroupUids", GroupUids ?? "" },
+                    { "DelayMin", DelayMin },
+                    { "DelayMax", DelayMax },
+                    { "MaxThreads", MaxThreads },
+                    { "IsResetDcom", IsResetDcom },
+                    { "ResetDcomAfter", ResetDcomAfter },
+                    { "IsRepeat", IsRepeat },
+                    { "RepeatCount", RepeatCount }
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(config);
+                System.IO.File.WriteAllText("join_group_ui_settings.json", json);
+            }
+            catch { }
+        }
+
+        private void LoadUIConfig()
+        {
+            try
+            {
+                if (System.IO.File.Exists("join_group_ui_settings.json"))
+                {
+                    string json = System.IO.File.ReadAllText("join_group_ui_settings.json");
+                    var config = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>(json);
+                    if (config != null)
+                    {
+                        if (config.TryGetValue("GroupUids", out var v)) GroupUids = v.GetString() ?? "";
+                        if (config.TryGetValue("DelayMin", out v)) DelayMin = v.GetInt32();
+                        if (config.TryGetValue("DelayMax", out v)) DelayMax = v.GetInt32();
+                        if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
+                        if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
+                        if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
+                        if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
+                        if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ExecuteLoadGroupIds()
@@ -111,6 +157,7 @@ namespace FPlusClone.ViewModels
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            SaveUIConfig();
 
             if (string.IsNullOrWhiteSpace(GroupUids))
             {
@@ -138,12 +185,17 @@ namespace FPlusClone.ViewModels
                     .ToList();
             }
 
+            var groupList = GroupUids?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .ToList() ?? new System.Collections.Generic.List<string>();
+            int totalGroups = groupList.Count > 0 ? groupList.Count : 1;
+
             var fullConfig = new
             {
                 MaxThreads = MaxThreads,
                 DelayAccountMin = DelayMin,
                 DelayAccountMax = DelayMax,
-                GroupUids = GroupUids?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries).ToList() ?? new System.Collections.Generic.List<string>(),
+                GroupUids = groupList,
                 SelectedAccountsInfo = accountLines,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
@@ -156,10 +208,10 @@ namespace FPlusClone.ViewModels
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
 
+            int targetRepeats = 1;
             foreach (var acc in selectedTaskAccounts)
             {
-                if (acc.Progress == null || acc.Progress == "" || acc.Progress == "Đang chạy..." || acc.Progress == "Đang chạy")
-                    acc.Progress = "0/1";
+                acc.Progress = $"0/{targetRepeats}";
             }
 
             IsRunning = true;
@@ -215,21 +267,63 @@ namespace FPlusClone.ViewModels
                                 LogText = LogText.Substring(LogText.Length - 5000);
                             }
                             
-                            // Tương tự TabSpamGroup, báo tiến trình
+                            // UI_STATUS|Die
                             var matchDie = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_STATUS\|Die");
                             if (matchDie.Success)
                             {
                                 string uidStr = matchDie.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) acc.Status = "Die";
+                                if (acc != null)
+                                {
+                                    acc.Status = "Die";
+                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
+                                }
                             }
                             
+                            // UI_PROGRESS_SUCCESS
                             var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
                             if (matchProgress.Success)
                             {
                                 string uidStr = matchProgress.Groups[1].Value.Trim();
                                 var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null) { acc.Status = "Thành công"; acc.Progress = "1/1"; }
+                                if (acc != null)
+                                {
+                                    var parts = (acc.Progress ?? "").Split('/');
+                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    {
+                                        int target = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
+                                        acc.Progress = $"{currentSuccess + 1}/{target}";
+                                    }
+                                    else
+                                    {
+                                        acc.Progress = $"1/{targetRepeats}";
+                                    }
+                                    acc.Status = "Thành công";
+                                }
+                            }
+
+                            // UI_LOGIN_FAILED
+                            var loginFailMatch = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_LOGIN_FAILED");
+                            if (loginFailMatch.Success)
+                            {
+                                string uidStr = loginFailMatch.Groups[1].Value.Trim();
+                                var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                mainVm?.UpdateAccountNote(uidStr, "Login Failed");
+                            }
+
+                            // UI_REMOVE
+                            var removeMatch = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_REMOVE\|(.+)");
+                            if (removeMatch.Success)
+                            {
+                                string uidStr = removeMatch.Groups[2].Value.Trim();
+                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
+                                if (acc != null)
+                                {
+                                    TaskAccounts.Remove(acc);
+                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
+                                    mainVm?.UpdateAccountNote(uidStr, "Join Group Failed");
+                                }
                             }
                         });
                     }

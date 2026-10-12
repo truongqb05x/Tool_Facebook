@@ -106,17 +106,52 @@ def out_groups_by_mode(driver, uid, mode, filter_list=None):
         return False
     
     target_groups = []
-    filter_set = set(filter_list) if filter_list else set()
+    
+    # Chuẩn hóa filter_list để so khớp chính xác cả UID và Link
+    import re
+    def normalize_key(val):
+        if not val: return ""
+        v = str(val).strip().rstrip('/')
+        m = re.search(r'/groups/(\d+)', v)
+        if m: return m.group(1)
+        m2 = re.search(r'/groups/([^/?#]+)', v)
+        if m2: return m2.group(1).lower()
+        return v.lower()
+
+    filter_set = set()
+    for item in (filter_list or []):
+        if not item or not str(item).strip(): continue
+        raw = str(item).strip()
+        filter_set.add(raw.lower())
+        filter_set.add(raw.rstrip('/').lower())
+        norm = normalize_key(raw)
+        if norm:
+            filter_set.add(norm)
+
+    def is_match(g):
+        g_uid = str(g.get('uid', '')).strip().lower()
+        g_link = str(g.get('link', '')).strip().rstrip('/').lower()
+        if g_uid and g_uid != "n/a" and g_uid in filter_set:
+            return True
+        if g_link and g_link in filter_set:
+            return True
+        norm_l = normalize_key(g_link)
+        if norm_l and norm_l in filter_set:
+            return True
+        for f in filter_set:
+            if f and (f in g_link or (g_uid and g_uid != "n/a" and f == g_uid)):
+                return True
+        return False
 
     if mode == "1":
         target_groups = all_groups
         print(f"[{uid}] 🎯 Chế độ: Out ALL ({len(target_groups)} nhóm).")
     elif mode == "2":
-        target_groups = [g for g in all_groups if (g.get('uid') in filter_set or g.get('link') in filter_set)]
-        print(f"[{uid}] 🎯 Chế độ: Out theo danh sách ({len(target_groups)} nhóm tìm thấy).")
+        target_groups = [g for g in all_groups if is_match(g)]
+        print(f"[{uid}] 🎯 Chế độ: Out theo danh sách ({len(target_groups)}/{len(all_groups)} nhóm khớp danh sách).")
     elif mode == "3":
-        target_groups = [g for g in all_groups if (g.get('uid') not in filter_set and g.get('link') not in filter_set)]
-        print(f"[{uid}] 🎯 Chế độ: Out ngoại trừ danh sách ({len(target_groups)} nhóm).")
+        target_groups = [g for g in all_groups if not is_match(g)]
+        print(f"[{uid}] 🎯 Chế độ: Out ngoại trừ danh sách ({len(target_groups)}/{len(all_groups)} nhóm cần out).")
 
     if not target_groups:
         print(f"[{uid}] ⚠️ Không có nhóm nào phù hợp để out.")

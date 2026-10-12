@@ -18,7 +18,7 @@ from utils.helpers import (
 )
 
 
-def process_keyword_search(driver, uid, keyword, is_edit_comment="yes"):
+def process_keyword_search(driver, uid, keyword, is_edit_comment="yes", task_config=None):
     try:
         import urllib.parse
         encoded_keyword = urllib.parse.quote(keyword)
@@ -176,17 +176,28 @@ def process_keyword_search(driver, uid, keyword, is_edit_comment="yes"):
         
         target_content_file = "resources/edit_stt.txt"
         
+        # Lấy danh sách nội dung comment từ task_config nếu có
+        comments_pool = []
+        if task_config and isinstance(task_config, dict) and task_config.get("CommentsList"):
+            for item in task_config.get("CommentsList"):
+                if isinstance(item, dict) and item.get("Content"):
+                    comments_pool.append(item.get("Content").strip())
+                elif isinstance(item, str) and item.strip():
+                    comments_pool.append(item.strip())
+
         # Lấy nội dung comment
         if is_edit_comment == "no":
-            content = "Check inbox nhé"
-            if os.path.exists(target_content_file):
+            if comments_pool:
+                content = random.choice(comments_pool)
+            elif os.path.exists(target_content_file):
                 with open(target_content_file, "r", encoding="utf-8-sig") as f:
                     content = f.read().strip()
+            else:
+                content = "Check inbox nhé"
         else:
             with FILE_LOCK:
                 stt_lines = read_file("resources/stt.txt")
             content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
-
 
         textbox_xpath = '//div[@role="textbox"]'
         comment_input = wait_for_element_with_retry(driver, By.XPATH, textbox_xpath, timeout=15)
@@ -216,10 +227,13 @@ def process_keyword_search(driver, uid, keyword, is_edit_comment="yes"):
                     box = driver.switch_to.active_element
                     box.send_keys(Keys.CONTROL, "a")
                     box.send_keys(Keys.BACKSPACE)
-                    new_content = "Check inbox nhé"
-                    if os.path.exists(target_content_file):
+                    if comments_pool:
+                        new_content = random.choice(comments_pool)
+                    elif os.path.exists(target_content_file):
                         with open(target_content_file, "r", encoding="utf-8-sig") as f:
                             new_content = f.read().strip()
+                    else:
+                        new_content = "Check inbox nhé"
                     type_human_like(driver, new_content)
                     time.sleep(1)
                     box.send_keys(Keys.ENTER)
