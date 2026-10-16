@@ -119,4 +119,3 @@ def check_and_change_language_to_vi(driver, username):
             else:
                 print(f"[{username}] ❌ Thất bại hoàn toàn sau {max_retries} lần thử.")
                 return False
-

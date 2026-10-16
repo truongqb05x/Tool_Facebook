@@ -18,7 +18,7 @@ from utils.helpers import (
 )
 
 
-def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode="text"):
+def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode="text", task_config=None):
     """
     Mode 8: Truy cập trang Facebook Page (facebook.com/<page_id>),
     cuộn tìm bài mới nhất (<24h), rồi comment (text từ edit_stt.txt hoặc ảnh).
@@ -202,7 +202,17 @@ def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode
 
         # ===== XÁC ĐỊNH CHẾ ĐỘ COMMENT =====
         target_content_file = "resources/edit_stt.txt"
-        is_image_comment = (comment_mode == "image")
+        comments_list = task_config.get("CommentsList", []) if task_config and isinstance(task_config, dict) else []
+        chosen_comment = random.choice(comments_list) if comments_list else None
+
+        if chosen_comment:
+            is_image_comment = (chosen_comment.get("CommentType") == "Image")
+            chosen_image_path = chosen_comment.get("ImagePath", "")
+            target_comment_text = chosen_comment.get("Content", "")
+        else:
+            is_image_comment = (comment_mode == "image")
+            chosen_image_path = None
+            target_comment_text = ""
 
         # Truy cập bài viết
         post_url = list(collected_links)[0]
@@ -211,16 +221,19 @@ def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode
 
         # Lấy nội dung comment text
         if is_edit_comment == "no" or is_image_comment:
-            content = "Check inbox nhé"  # Fallback
-            if os.path.exists(target_content_file):
+            if target_comment_text:
+                content = target_comment_text
+            elif os.path.exists(target_content_file):
                 with open(target_content_file, "r", encoding="utf-8-sig") as f:
                     content = f.read().strip()
-            print(f"[{uid}] 📝 Sử dụng nội dung từ {target_content_file}")
+            else:
+                content = "Check inbox nhé"
+            print(f"[{uid}] 📝 Nội dung đăng: {content}")
         else:
             with FILE_LOCK:
                 stt_lines = read_file("resources/stt.txt")
             content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
-            print(f"[{uid}] 📝 Chế độ Edit: Nội dung ngẫu nhiên từ stt.txt")
+            print(f"[{uid}] 📝 Chế độ Edit: Nội dung ban đầu ngẫu nhiên từ stt.txt")
 
         # Tìm textbox comment
         textbox_xpath = '//div[@role="textbox"]'
@@ -238,21 +251,31 @@ def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode
             ActionChains(driver).move_to_element(comment_input).click().perform()
             time.sleep(random.uniform(2, 4))
 
-            images_dir = "resources/images"
-            image_extensions = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp')
-            available_images = []
-            if os.path.exists(images_dir):
-                available_images = [
-                    os.path.abspath(os.path.join(images_dir, img_f))
-                    for img_f in os.listdir(images_dir)
-                    if img_f.lower().endswith(image_extensions)
-                ]
+            # Gõ caption nếu có
+            if target_comment_text:
+                type_human_like(driver, target_comment_text)
+                time.sleep(1)
 
-            if not available_images:
-                print(f"[{uid}] ❌ Không có ảnh nào trong thư mục '{images_dir}'. Bỏ qua.")
+            chosen_image = None
+            if chosen_image_path and os.path.exists(chosen_image_path):
+                chosen_image = os.path.abspath(chosen_image_path)
+            else:
+                images_dir = "resources/images"
+                image_extensions = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp')
+                available_images = []
+                if os.path.exists(images_dir):
+                    available_images = [
+                        os.path.abspath(os.path.join(images_dir, img_f))
+                        for img_f in os.listdir(images_dir)
+                        if img_f.lower().endswith(image_extensions)
+                    ]
+                if available_images:
+                    chosen_image = random.choice(available_images)
+
+            if not chosen_image or not os.path.exists(chosen_image):
+                print(f"[{uid}] ❌ Không tìm thấy file ảnh hợp lệ để upload. Bỏ qua.")
                 return False
 
-            chosen_image = random.choice(available_images)
             print(f"[{uid}] 🖼️ Chọn ảnh: {os.path.basename(chosen_image)}")
 
             file_input = None
@@ -289,7 +312,7 @@ def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode
                 return False
 
             file_input.send_keys(chosen_image)
-            print(f"[{uid}]  Đang chờ ảnh upload hoàn tất và quét nút đăng bình luận (tối đa 30s)...")
+            print(f"[{uid}] ⏳ Đang chờ ảnh upload hoàn tất và quét nút đăng bình luận (tối đa 30s)...")
             submitted = False
             start_wait = time.time()
             while time.time() - start_wait < 30:
@@ -376,12 +399,15 @@ def process_page_cycle(driver, uid, page_id, is_edit_comment="yes", comment_mode
                 box.send_keys(Keys.BACKSPACE)
                 time.sleep(1)
 
-                new_content = "Check inbox nhé"
-                if os.path.exists(target_content_file):
+                if target_comment_text:
+                    new_content = target_comment_text
+                elif os.path.exists(target_content_file):
                     with open(target_content_file, "r", encoding="utf-8-sig") as f:
                         new_content = f.read().strip()
+                else:
+                    new_content = "Check inbox nhé"
 
-                print(f"[{uid}] ✍️ Sửa thành nội dung từ {target_content_file}...")
+                print(f"[{uid}] ✍️ Sửa thành nội dung đích...")
                 type_human_like(driver, new_content)
                 time.sleep(1)
                 box.send_keys(Keys.ENTER)

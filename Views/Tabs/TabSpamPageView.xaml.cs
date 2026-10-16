@@ -6,7 +6,11 @@ namespace FPlusClone.Views.Tabs
 {
     public partial class TabSpamPageView : UserControl 
     { 
-        public TabSpamPageView() { InitializeComponent(); }
+        public TabSpamPageView() 
+        { 
+            InitializeComponent(); 
+            DataContext = new TabSpamPageViewModel();
+        } 
 
         private void BtnStop_Click(object sender, RoutedEventArgs e)
         {
@@ -18,6 +22,14 @@ namespace FPlusClone.Views.Tabs
                     MessageBox.Show("Đã dừng tiến trình thành công!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
+        }
+
+        private void BtnAdvancedSettings_Click(object sender, RoutedEventArgs e)
+        {
+            var settingsWindow = new FPlusClone.Views.SpamPageSettingsWindow();
+            settingsWindow.DataContext = this.DataContext;
+            settingsWindow.Owner = Window.GetWindow(this);
+            settingsWindow.ShowDialog();
         }
     }
 }

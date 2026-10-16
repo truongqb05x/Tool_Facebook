@@ -241,6 +241,7 @@ namespace FPlusClone.ViewModels
             ChromeTabs = new ObservableCollection<TabViewModel>
             {
                 new TabViewModel { Header = "Quản lí tài khoản Fb" },
+                new TabViewModel { Header = "Đăng bài nhóm" },
                 new TabViewModel { Header = "Comment like group" },
                 new TabViewModel { Header = "Tham gia nhóm" },
                 new TabViewModel { Header = "Rời nhóm" },

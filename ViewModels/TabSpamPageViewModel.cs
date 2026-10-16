@@ -4,44 +4,22 @@ using System.Linq;
 using Microsoft.Win32;
 using System.IO;
 using FPlusClone.Views;
+using FPlusClone.Models;
 
 namespace FPlusClone.ViewModels
 {
     public class TabSpamPageViewModel : BaseTabViewModel
     {
+        public ObservableCollection<KeywordCommentModel> PageCommentsList { get; set; } 
+            = new ObservableCollection<KeywordCommentModel>();
+
+        private readonly string customPageCommentsFilePath = "custom_page_comments.txt";
+
         private string _pageList = "";
         public string PageList
         {
             get => _pageList;
             set { if (_pageList != value) { _pageList = value; OnPropertyChanged(); } }
-        }
-
-        private string _commentsText = "";
-        public string CommentsText
-        {
-            get => _commentsText;
-            set { if (_commentsText != value) { _commentsText = value; OnPropertyChanged(); } }
-        }
-
-        private string _imageFolderPath = "";
-        public string ImageFolderPath
-        {
-            get => _imageFolderPath;
-            set { if (_imageFolderPath != value) { _imageFolderPath = value; OnPropertyChanged(); } }
-        }
-
-        private bool _isTextComment = true;
-        public bool IsTextComment
-        {
-            get => _isTextComment;
-            set { if (_isTextComment != value) { _isTextComment = value; OnPropertyChanged(); } }
-        }
-
-        private bool _isImageComment = false;
-        public bool IsImageComment
-        {
-            get => _isImageComment;
-            set { if (_isImageComment != value) { _isImageComment = value; OnPropertyChanged(); } }
         }
 
         private int _maxComments = 3;
@@ -63,6 +41,13 @@ namespace FPlusClone.ViewModels
         {
             get => _delayMax;
             set { if (_delayMax != value) { _delayMax = value; OnPropertyChanged(); } }
+        }
+
+        private bool _editAfterPost = true;
+        public bool EditAfterPost
+        {
+            get => _editAfterPost;
+            set { if (_editAfterPost != value) { _editAfterPost = value; OnPropertyChanged(); } }
         }
 
         private bool _isDeleteAfterComment = true;
@@ -93,16 +78,144 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
+        public ICommand AddPageCommentCommand { get; }
+        public ICommand EditPageCommentCommand { get; }
+        public ICommand DeletePageCommentCommand { get; }
+        public ICommand LoadPagesCommand { get; }
+
         public ICommand StartTaskCommand { get; }
         public ICommand StopTaskCommand { get; }
-        public ICommand SelectImageFolderCommand { get; }
 
         public TabSpamPageViewModel()
         {
+            LoadData();
             LoadUIConfig();
+
+            AddPageCommentCommand = new RelayCommand(_ =>
+            {
+                var window = new EditKeywordCommentWindow()
+                {
+                    Title = "Nội dung comment Page",
+                    Owner = System.Windows.Application.Current.MainWindow
+                };
+                if (window.ShowDialog() == true)
+                {
+                    PageCommentsList.Add(new KeywordCommentModel
+                    {
+                        Content = window.CommentContent,
+                        CommentType = window.CommentType,
+                        ImagePath = window.ImagePath
+                    });
+                    SavePageComments();
+                }
+            });
+
+            EditPageCommentCommand = new RelayCommand(obj =>
+            {
+                if (obj is KeywordCommentModel oldComment)
+                {
+                    var window = new EditKeywordCommentWindow(oldComment.Content, oldComment.CommentType, oldComment.ImagePath)
+                    {
+                        Title = "Nội dung comment Page",
+                        Owner = System.Windows.Application.Current.MainWindow
+                    };
+                    if (window.ShowDialog() == true)
+                    {
+                        oldComment.Content = window.CommentContent;
+                        oldComment.CommentType = window.CommentType;
+                        oldComment.ImagePath = window.ImagePath;
+                        SavePageComments();
+                    }
+                }
+            });
+
+            DeletePageCommentCommand = new RelayCommand(obj =>
+            {
+                if (obj is KeywordCommentModel comment)
+                {
+                    PageCommentsList.Remove(comment);
+                    SavePageComments();
+                }
+            });
+
+            LoadPagesCommand = new RelayCommand(_ =>
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Chọn file danh sách Page ID",
+                    Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*"
+                };
+                if (dialog.ShowDialog() == true)
+                {
+                    var text = File.ReadAllText(dialog.FileName);
+                    if (!string.IsNullOrWhiteSpace(PageList))
+                    {
+                        PageList = PageList.TrimEnd() + "\n" + text.Trim();
+                    }
+                    else
+                    {
+                        PageList = text.Trim();
+                    }
+                }
+            });
+
             StartTaskCommand = new RelayCommand(_ => ExecuteStartTask(), _ => !IsRunning);
             StopTaskCommand = new RelayCommand(_ => ExecuteStopTask(), _ => IsRunning);
-            SelectImageFolderCommand = new RelayCommand(_ => ExecuteSelectImageFolder());
+        }
+
+        private void LoadData()
+        {
+            // Load Comments
+            if (File.Exists(customPageCommentsFilePath))
+            {
+                var lines = File.ReadAllLines(customPageCommentsFilePath);
+                foreach (var line in lines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        var parts = line.Split(new[] { '|' }, 3);
+                        string commentType = parts.Length > 0 ? parts[0] : "Text";
+                        string imagePath = parts.Length > 1 ? parts[1] : "";
+                        string content = parts.Length > 2 ? parts[2].Replace("[NEWLINE]", "\n") : "";
+
+                        if (commentType != "Text" && commentType != "Image")
+                        {
+                            content = (commentType + (imagePath.Length > 0 ? "|" + imagePath : "") + (content.Length > 0 ? "|" + content : "")).Replace("[NEWLINE]", "\n");
+                            commentType = "Text";
+                            imagePath = "";
+                        }
+
+                        PageCommentsList.Add(new KeywordCommentModel
+                        {
+                            CommentType = commentType,
+                            ImagePath = imagePath,
+                            Content = content
+                        });
+                    }
+                }
+            }
+            else if (File.Exists("resources/edit_stt.txt"))
+            {
+                string oldContent = File.ReadAllText("resources/edit_stt.txt").Trim();
+                if (!string.IsNullOrEmpty(oldContent))
+                {
+                    PageCommentsList.Add(new KeywordCommentModel { Content = oldContent, CommentType = "Text" });
+                }
+            }
+
+            // Load Page IDs
+            if (File.Exists("resources/id_pages.txt") && string.IsNullOrWhiteSpace(PageList))
+            {
+                PageList = File.ReadAllText("resources/id_pages.txt").Trim();
+            }
+        }
+
+        private void SavePageComments()
+        {
+            var lines = PageCommentsList.Select(c =>
+                $"{c.CommentType}|{c.ImagePath ?? ""}|{c.Content?.Replace("\r", "")?.Replace("\n", "[NEWLINE]")}"
+            ).ToArray();
+            File.WriteAllLines(customPageCommentsFilePath, lines);
         }
 
         private void SaveUIConfig()
@@ -112,19 +225,18 @@ namespace FPlusClone.ViewModels
                 var config = new System.Collections.Generic.Dictionary<string, object>
                 {
                     { "PageList", PageList ?? "" },
-                    { "CommentsText", CommentsText ?? "" },
-                    { "ImageFolderPath", ImageFolderPath ?? "" },
-                    { "IsTextComment", IsTextComment },
-                    { "IsImageComment", IsImageComment },
                     { "MaxComments", MaxComments },
                     { "DelayMin", DelayMin },
                     { "DelayMax", DelayMax },
+                    { "EditAfterPost", EditAfterPost },
                     { "IsDeleteAfterComment", IsDeleteAfterComment },
                     { "MaxThreads", MaxThreads },
                     { "IsResetDcom", IsResetDcom },
                     { "ResetDcomAfter", ResetDcomAfter },
                     { "IsRepeat", IsRepeat },
-                    { "RepeatCount", RepeatCount }
+                    { "RepeatCount", RepeatCount },
+                    { "ActionBeforePost", ActionBeforePost },
+                    { "ActionAfterPost", ActionAfterPost }
                 };
                 string json = System.Text.Json.JsonSerializer.Serialize(config);
                 System.IO.File.WriteAllText("spam_page_ui_settings.json", json);
@@ -143,35 +255,22 @@ namespace FPlusClone.ViewModels
                     if (config != null)
                     {
                         if (config.TryGetValue("PageList", out var v)) PageList = v.GetString() ?? "";
-                        if (config.TryGetValue("CommentsText", out v)) CommentsText = v.GetString() ?? "";
-                        if (config.TryGetValue("ImageFolderPath", out v)) ImageFolderPath = v.GetString() ?? "";
-                        if (config.TryGetValue("IsTextComment", out v)) IsTextComment = v.GetBoolean();
-                        if (config.TryGetValue("IsImageComment", out v)) IsImageComment = v.GetBoolean();
                         if (config.TryGetValue("MaxComments", out v)) MaxComments = v.GetInt32();
                         if (config.TryGetValue("DelayMin", out v)) DelayMin = v.GetInt32();
                         if (config.TryGetValue("DelayMax", out v)) DelayMax = v.GetInt32();
+                        if (config.TryGetValue("EditAfterPost", out v)) EditAfterPost = v.GetBoolean();
                         if (config.TryGetValue("IsDeleteAfterComment", out v)) IsDeleteAfterComment = v.GetBoolean();
                         if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
                         if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
                         if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
                         if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                        if (config.TryGetValue("ActionBeforePost", out v)) ActionBeforePost = v.GetBoolean();
+                        if (config.TryGetValue("ActionAfterPost", out v)) ActionAfterPost = v.GetBoolean();
                     }
                 }
             }
             catch { }
-        }
-
-        private void ExecuteSelectImageFolder()
-        {
-            var dialog = new Microsoft.Win32.OpenFolderDialog
-            {
-                Title = "Chọn thư mục chứa ảnh"
-            };
-            if (dialog.ShowDialog() == true)
-            {
-                ImageFolderPath = dialog.FolderName;
-            }
         }
 
         private bool _isRunning = false;
@@ -215,10 +314,17 @@ namespace FPlusClone.ViewModels
         {
             if (IsRunning) return;
             SaveUIConfig();
+            SavePageComments();
 
             if (string.IsNullOrWhiteSpace(PageList))
             {
-                System.Windows.MessageBox.Show("Vui lòng nhập danh sách Page ID!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show("Vui lòng nhập danh sách Page ID / Link!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            if (PageCommentsList.Count == 0)
+            {
+                System.Windows.MessageBox.Show("Vui lòng thêm ít nhất một Nội dung comment!", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return;
             }
 
@@ -243,19 +349,33 @@ namespace FPlusClone.ViewModels
                     .ToList();
             }
 
+            var pageItems = PageList?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries)
+                                     .Select(p => p.Trim())
+                                     .Where(p => !string.IsNullOrEmpty(p))
+                                     .ToList() ?? new System.Collections.Generic.List<string>();
+
             var fullConfig = new
             {
                 MaxThreads = MaxThreads,
                 MaxCommentsPerAcc = MaxComments,
                 DelayAccountMin = DelayMin,
                 DelayAccountMax = DelayMax,
-                PageCommentMode = IsImageComment ? "image" : "text",
+                EditAfterPost = EditAfterPost,
                 IsDeleteAfterComment = IsDeleteAfterComment,
-                ImageFolderPath = ImageFolderPath,
-                PageList = PageList?.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries).ToList() ?? new System.Collections.Generic.List<string>(),
+                PageList = pageItems,
+                CommentsList = PageCommentsList.Select(c => new
+                {
+                    c.CommentType,
+                    c.ImagePath,
+                    c.Content
+                }).ToList(),
                 SelectedAccountsInfo = accountLines,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
+                ActionBeforePost = ActionBeforePost,
+                ConfigBeforePost = ConfigBeforePost,
+                ActionAfterPost = ActionAfterPost,
+                ConfigAfterPost = ConfigAfterPost,
                 ProxyMethod = appSettings.ProxyMethod,
                 ProxyList = proxyLines,
                 KiotProxyKey = appSettings.KiotProxyKey ?? "",
@@ -291,8 +411,14 @@ namespace FPlusClone.ViewModels
 
                 string resourcesDir = System.IO.Path.Combine(baseDir, "resources");
                 if (!System.IO.Directory.Exists(resourcesDir)) System.IO.Directory.CreateDirectory(resourcesDir);
+                
+                // Fallback files
+                string pagesFilePath = System.IO.Path.Combine(resourcesDir, "id_pages.txt");
+                System.IO.File.WriteAllLines(pagesFilePath, pageItems);
+
+                var firstTextComment = PageCommentsList.FirstOrDefault(c => c.CommentType == "Text")?.Content ?? "";
                 string editSttPath = System.IO.Path.Combine(resourcesDir, "edit_stt.txt");
-                System.IO.File.WriteAllText(editSttPath, CommentsText ?? "");
+                System.IO.File.WriteAllText(editSttPath, firstTextComment);
 
                 _runningProcess.StartInfo = new System.Diagnostics.ProcessStartInfo
                 {
@@ -300,101 +426,90 @@ namespace FPlusClone.ViewModels
                     Arguments = $"-u Logic\\main.py 8 spam_page_config.json",
                     WorkingDirectory = baseDir,
                     UseShellExecute = false,
-                    CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    CreateNoWindow = true,
                     StandardOutputEncoding = System.Text.Encoding.UTF8,
                     StandardErrorEncoding = System.Text.Encoding.UTF8
                 };
-                _runningProcess.StartInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-                
+
                 _runningProcess.EnableRaisingEvents = true;
-                
-                string errorOutput = "";
-                _runningProcess.OutputDataReceived += (s, e) => 
+
+                _runningProcess.OutputDataReceived += (s, e) =>
                 {
-                    if (e.Data != null)
+                    if (!string.IsNullOrEmpty(e.Data))
                     {
-                        System.Windows.Application.Current.Dispatcher.Invoke(() => 
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
                         {
-                            if (e.Data.Trim() == "UI_CLEAR_LOG")
+                            string data = e.Data;
+                            if (data.Contains("UI_CLEAR_LOG"))
                             {
                                 LogText = "";
                                 return;
                             }
-                            LogText += e.Data + "\n";
-                            if (LogText.Length > 10000) LogText = LogText.Substring(LogText.Length - 5000);
-                            var matchDie = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_STATUS\|Die");
-                            if (matchDie.Success)
+                            if (data.Contains("UI_PROGRESS_SUCCESS"))
                             {
-                                string uidStr = matchDie.Groups[1].Value.Trim();
-                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null)
+                                var match = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]");
+                                if (match.Success)
                                 {
-                                    acc.Status = "Die";
-                                    var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
-                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
+                                    string uid = match.Groups[1].Value;
+                                    var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uid);
+                                    if (acc != null)
+                                    {
+                                        int cur = 0;
+                                        if (acc.Progress != null && acc.Progress.Contains("/"))
+                                        {
+                                            int.TryParse(acc.Progress.Split('/')[0], out cur);
+                                        }
+                                        cur++;
+                                        acc.Progress = $"{cur}/{targetRepeats}";
+                                    }
                                 }
+                                return;
                             }
-                            
-                            var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
-                            if (matchProgress.Success)
+
+                            if (data.Contains("UI_STATUS|"))
                             {
-                                string uidStr = matchProgress.Groups[1].Value.Trim();
-                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null)
+                                var match = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_STATUS\|(.*)");
+                                if (match.Success)
                                 {
-                                    var parts = (acc.Progress ?? "").Split('/');
-                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                                    string uid = match.Groups[1].Value;
+                                    string st = match.Groups[2].Value.Trim();
+                                    var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uid);
+                                    if (acc != null)
                                     {
-                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetRepeats;
-                                        acc.Progress = $"{currentSuccess + 1}/{total}";
+                                        acc.Status = st;
                                     }
-                                    else
-                                    {
-                                        acc.Progress = $"1/{targetRepeats}";
-                                    }
-                                    acc.Status = "Thành công";
                                 }
+                                return;
                             }
+
+                            Log(data);
                         });
                     }
                 };
-                _runningProcess.ErrorDataReceived += (s, e) => 
-                { 
-                    if (e.Data != null) 
-                    {
-                        errorOutput += e.Data + "\n";
-                        System.Windows.Application.Current.Dispatcher.Invoke(() => 
-                        {
-                            LogText += "[ERROR] " + e.Data + "\n";
-                            if (LogText.Length > 10000) LogText = LogText.Substring(LogText.Length - 5000);
-                        });
-                    }
-                };
-                
-                _runningProcess.Exited += (s, e) => 
+
+                _runningProcess.ErrorDataReceived += (s, e) =>
                 {
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => 
+                    if (!string.IsNullOrEmpty(e.Data))
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            Log("[ERROR] " + e.Data);
+                        });
+                    }
+                };
+
+                _runningProcess.Exited += (s, e) =>
+                {
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
                     {
                         IsRunning = false;
-                        if (_runningProcess != null && _runningProcess.HasExited && _runningProcess.ExitCode == 0)
-                        {
-                            StatusText = "Đã kết thúc";
-                            System.Windows.MessageBox.Show("Hoàn thành comment page!", "Thành công", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                        }
-                        else
-                        {
-                            StatusText = "Đã dừng";
-                        }
-                        
-                        if (!string.IsNullOrWhiteSpace(errorOutput))
-                        {
-                            System.Windows.MessageBox.Show("Python Error:\n" + errorOutput);
-                        }
+                        StatusText = "Đã kết thúc";
+                        Log("Tiến trình đã kết thúc.");
                     });
                 };
-                
+
                 _runningProcess.Start();
                 _runningProcess.BeginOutputReadLine();
                 _runningProcess.BeginErrorReadLine();
@@ -403,38 +518,36 @@ namespace FPlusClone.ViewModels
             {
                 IsRunning = false;
                 StatusText = "Lỗi";
-                System.Windows.MessageBox.Show("Lỗi khởi tạo python: " + ex.Message);
+                Log("Lỗi khởi chạy: " + ex.Message);
             }
         }
 
         private void ExecuteStopTask()
         {
-            if (_runningProcess != null && !_runningProcess.HasExited)
-            {
-                try { _runningProcess.Kill(); } catch { }
-            }
+            if (!IsRunning) return;
+
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                if (_runningProcess != null && !_runningProcess.HasExited)
                 {
-                    FileName = "taskkill",
-                    Arguments = "/F /IM chrome.exe /T",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                });
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    _runningProcess.Kill(true);
+                }
+            }
+            catch { }
+
+            try
+            {
+                System.Diagnostics.Process[] chromeProcesses = System.Diagnostics.Process.GetProcessesByName("chrome");
+                foreach (var p in chromeProcesses)
                 {
-                    FileName = "taskkill",
-                    Arguments = "/F /IM chromedriver.exe /T",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                });
+                    try { p.Kill(); } catch { }
+                }
             }
             catch { }
 
             IsRunning = false;
             StatusText = "Đã dừng";
-            Log("Đã dừng comment page.");
+            Log("Đã dừng tiến trình bởi người dùng.");
         }
     }
 }

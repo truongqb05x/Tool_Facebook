@@ -33,130 +33,148 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Text="CẤU HÌNH SPAM COMMENT PAGE" FontSize="14" FontWeight="Bold" Foreground="#333" Margin="0,0,0,15"/>
 
-                <Grid Grid.Row="1">
+                <!-- Cấu hình hành động & nút cài đặt nâng cao -->
+                <StackPanel Grid.Row="1" Margin="0,0,0,15">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                        <CheckBox Content="Hành động trước bình luận" IsChecked="{Binding ActionBeforePost}" VerticalAlignment="Center" Width="200"/>
+                        <Button Content="⚙ Cài đặt" Command="{Binding OpenActionConfigCommand}" CommandParameter="Before" Padding="5,2" Background="#f8f9fa" BorderBrush="#ccc" Cursor="Hand"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <CheckBox Content="Hành động sau bình luận" IsChecked="{Binding ActionAfterPost}" VerticalAlignment="Center" Width="200"/>
+                        <Button Content="⚙ Cài đặt" Command="{Binding OpenActionConfigCommand}" CommandParameter="After" Padding="5,2" Background="#f8f9fa" BorderBrush="#ccc" Cursor="Hand"/>
+                    </StackPanel>
+
+                    <!-- Nút mở Cài đặt nâng cao -->
+                    <Button Click="BtnAdvancedSettings_Click" HorizontalAlignment="Left" Background="#f8f9fa" BorderBrush="#ccc" Foreground="#333" FontWeight="SemiBold" FontSize="13" Padding="15,6" Cursor="Hand" BorderThickness="1">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="#e2e6ea"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⚙ Cài đặt nâng cao" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Nội dung chính -->
+                <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1*"/>
                         <ColumnDefinition Width="20"/>
                         <ColumnDefinition Width="1*"/>
                     </Grid.ColumnDefinitions>
 
+                    <!-- CỘT TRÁI: Nội dung comment & Page List -->
                     <StackPanel Grid.Column="0">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <RadioButton Content="Bình luận bằng Text" IsChecked="{Binding IsTextComment}" Margin="0,0,20,0" FontWeight="SemiBold"/>
-                            <RadioButton Content="Bình luận bằng Ảnh" IsChecked="{Binding IsImageComment}" FontWeight="SemiBold"/>
-                        </StackPanel>
+                        <!-- Header + nút Thêm Comment -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="Nội dung comment" FontSize="12" FontWeight="SemiBold" Foreground="#444" VerticalAlignment="Center"/>
+                            <Button Content="+ Thêm" Command="{Binding AddPageCommentCommand}"
+                                    HorizontalAlignment="Right" Background="#1a73e8" Foreground="White"
+                                    BorderThickness="0" Padding="12,0" Cursor="Hand" Height="26">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#1557b0"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
 
-                        <!-- GIAO DIỆN TEXT COMMENT -->
-                        <StackPanel Visibility="{Binding IsTextComment, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Nội dung Text (mỗi dòng 1 nội dung)" FontSize="12" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,6"/>
-                            <Border BorderBrush="#dadce0" BorderThickness="1" Background="#fafbfc">
-                                <TextBox Text="{Binding CommentsText}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" Padding="8" BorderThickness="0" Background="Transparent"/>
-                            </Border>
-                        </StackPanel>
-
-                        <!-- GIAO DIỆN ẢNH COMMENT -->
-                        <StackPanel Visibility="{Binding IsImageComment, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Thư mục chứa ảnh" FontSize="12" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,6"/>
-                            <Grid Margin="0,0,0,5">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border BorderBrush="#dadce0" BorderThickness="1" Background="#fafbfc">
-                                    <TextBox Text="{Binding ImageFolderPath}" Padding="5" BorderThickness="0" Background="Transparent" Height="28" IsReadOnly="True"/>
-                                </Border>
-                                <Button Grid.Column="1" Content="Chọn thư mục" Command="{Binding SelectImageFolderCommand}" Background="#1a73e8" Foreground="White" BorderThickness="0" Padding="10,0" Margin="5,0,0,0" Cursor="Hand" Height="28"/>
-                            </Grid>
-                        </StackPanel>
-
-                        <TextBlock Text="Danh sách Page ID / Link / Username" FontSize="12" FontWeight="SemiBold" Foreground="#555" Margin="0,15,0,6"/>
-                        <Border BorderBrush="#dadce0" BorderThickness="1" Background="#fafbfc">
-                            <TextBox Text="{Binding PageList}" AcceptsReturn="True" TextWrapping="Wrap" Height="80" Padding="8" BorderThickness="0" FontFamily="Consolas" Background="Transparent"/>
+                        <!-- DataGrid Nội dung comment -->
+                        <Border BorderBrush="#dadce0" BorderThickness="1" Background="#fafbfc" Margin="0,0,0,14">
+                            <DataGrid ItemsSource="{Binding PageCommentsList}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False"
+                                      HeadersVisibility="Column" GridLinesVisibility="All"
+                                      Background="White" RowBackground="White" AlternatingRowBackground="#f8f9fa"
+                                      BorderThickness="0" HorizontalGridLinesBrush="#eee" VerticalGridLinesBrush="#eee"
+                                      Height="140" RowHeight="26">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                        <Setter Property="ContextMenu">
+                                            <Setter.Value>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Sửa" Command="{Binding PlacementTarget.Tag.EditPageCommentCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="Xóa" Command="{Binding PlacementTarget.Tag.DeletePageCommentCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
+                                                </ContextMenu>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Loại" Binding="{Binding TypeLabel}" Width="60" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                                <Setter Property="FontSize" Value="11"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="Nội dung" Binding="{Binding PreviewText}" Width="*" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                <Setter Property="Padding" Value="6,2"/>
+                                                <Setter Property="FontSize" Value="11"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
                         </Border>
 
-                        <Grid Margin="0,15,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="80"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Giới hạn comment / tài khoản" FontSize="12" FontWeight="SemiBold"/>
-                            </StackPanel>
-                            <Border Grid.Column="1" BorderBrush="#dadce0" BorderThickness="1" Background="White">
-                                <TextBox Text="{Binding MaxComments}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                        
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Nghỉ giữa comment (giây)" FontSize="12" FontWeight="SemiBold"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Border BorderBrush="#dadce0" BorderThickness="1" Background="White" Width="40">
-                                    <TextBox Text="{Binding DelayMin}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center"/>
-                                </Border>
-                                <TextBlock Text="-" VerticalAlignment="Center" Margin="5,0"/>
-                                <Border BorderBrush="#dadce0" BorderThickness="1" Background="White" Width="40">
-                                    <TextBox Text="{Binding DelayMax}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center"/>
-                                </Border>
-                            </StackPanel>
+                        <!-- Header + nút Tải file Page List -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="Danh sách Page ID / Link / Username" FontSize="12" FontWeight="SemiBold" Foreground="#444" VerticalAlignment="Center"/>
+                            <Button Content="📂 Tải file" Command="{Binding LoadPagesCommand}"
+                                    HorizontalAlignment="Right" Background="#f8f9fa" BorderBrush="#dadce0"
+                                    BorderThickness="1" Padding="8,2" FontSize="11" Cursor="Hand">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#e2e6ea"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
                         </Grid>
 
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="80"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Số luồng chạy đồng thời" FontSize="12" FontWeight="SemiBold"/>
-                            </StackPanel>
-                            <Border Grid.Column="1" BorderBrush="#dadce0" BorderThickness="1" Background="White">
-                                <TextBox Text="{Binding MaxThreads}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center"/>
-                            </Border>
-                        </Grid>
-
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Reset DCOM lấy IP mới" FontSize="12" FontWeight="SemiBold"/>
-                                <TextBlock Text="Sau n lần (chỉ KiotProxy)" FontSize="11" Foreground="#888"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <CheckBox IsChecked="{Binding IsResetDcom}" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <Border BorderBrush="#dadce0" BorderThickness="1" Background="White" Width="50">
-                                    <TextBox Text="{Binding ResetDcomAfter}" IsEnabled="{Binding IsResetDcom}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center"/>
-                                </Border>
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Xóa ID sau khi xong" FontSize="12" FontWeight="SemiBold"/>
-                            </StackPanel>
-                            <CheckBox Grid.Column="1" IsChecked="{Binding IsDeleteAfterComment}" VerticalAlignment="Center">
-                                <CheckBox.LayoutTransform>
-                                    <ScaleTransform ScaleX="1.2" ScaleY="1.2"/>
-                                </CheckBox.LayoutTransform>
-                            </CheckBox>
-                        </Grid>
+                        <!-- TextBox Danh sách Page ID -->
+                        <Border BorderBrush="#dadce0" BorderThickness="1" Background="#fafbfc">
+                            <TextBox Text="{Binding PageList}" AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="140" Padding="8" BorderThickness="0" FontFamily="Consolas"
+                                     Background="Transparent" VerticalScrollBarVisibility="Auto"/>
+                        </Border>
                     </StackPanel>
 
+                    <!-- CỘT PHẢI: LOG & NÚT ĐIỀU KHIỂN -->
                     <Grid Grid.Column="2">
                         <Border Background="#f8f9fa" BorderBrush="#dadce0" BorderThickness="1" Padding="15">
                             <Grid>

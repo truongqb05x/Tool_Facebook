@@ -210,13 +210,26 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             print(f"[{uid}]  Không có danh sách Page ID.")
             return False
 
+        if task_config and task_config.get("ActionBeforePost"):
+            print(f"[{uid}]  Bắt đầu chạy Hành động trước bình luận (Action Before Post)...")
+            cfg = task_config.get("ConfigBeforePost", {})
+            if cfg.get("IsScrollFeed"):
+                feed_time = cfg.get("ScrollTimeMax", 60)
+                warm_up_account(driver, uid, warmup_time=feed_time, cfg=cfg)
+            if cfg.get("IsReadNotifications"):
+                count = cfg.get("ReadNotificationsCount", 1)
+                for _ in range(count):
+                    read_one_random_notification(driver, uid)
+            if cfg.get("IsChatWithEachOther"):
+                run_two_way_chat(driver=driver, uid=uid, task_config=task_config)
+
         success_count = 0
         for page_id in list(page_list):  # Iterate bản sao để có thể xóa an toàn
             page_id = page_id.strip()
             if not page_id:
                 continue
 
-            result = process_page_cycle(driver, uid, page_id, is_edit_comment, page_comment_mode)
+            result = process_page_cycle(driver, uid, page_id, is_edit_comment, page_comment_mode, task_config=task_config)
 
             if result == "BLOCK_MODAL_DETECTED":
                 print(f"[{uid}]  Bị chặn tính năng. Dừng tài khoản này.")
@@ -259,6 +272,19 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             delay = random.randint(delay_min, delay_max)
             print(f"[{uid}]  Nghỉ {delay}s trước khi chuyển sang page tiếp theo...")
             time.sleep(delay)
+
+        if task_config and task_config.get("ActionAfterPost"):
+            print(f"[{uid}]  Bắt đầu chạy Hành động sau bình luận (Action After Post)...")
+            cfg = task_config.get("ConfigAfterPost", {})
+            if cfg.get("IsScrollFeed"):
+                feed_time = cfg.get("ScrollTimeMax", 60)
+                warm_up_account(driver, uid, warmup_time=feed_time, cfg=cfg)
+            if cfg.get("IsReadNotifications"):
+                count = cfg.get("ReadNotificationsCount", 1)
+                for _ in range(count):
+                    read_one_random_notification(driver, uid)
+            if cfg.get("IsChatWithEachOther"):
+                run_two_way_chat(driver=driver, uid=uid, task_config=task_config)
 
         print(f"[{uid}]  MODE 8: Hoàn thành — đã comment {success_count} page.")
         return True
