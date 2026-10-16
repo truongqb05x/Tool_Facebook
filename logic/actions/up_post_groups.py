@@ -37,6 +37,10 @@ from utils.account_registry import parse_proxy_str
 from utils.helpers import safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire, get_profile_path
 from core.globals import get_window_pos
 from actions.feed_actions import warm_up_account
+from actions.utils.read_notifications import read_one_random_notification
+from actions.utils.chat_two_ways import run_two_way_chat
+from actions.utils.login import login_with_credentials
+from utils.scan_group import get_joined_groups
 
 def spin_text(text):
     """Xử lý cú pháp spin text {nội dung 1|nội dung 2|nội dung 3}"""
@@ -131,32 +135,7 @@ def _wait_editor_ready(driver, uid, timeout=45):
     print(f"[{uid}] Đang chờ ô input bài viết sẵn sàng (tối đa {timeout}s)...")
     while time.time() < deadline:
         try:
-            # 1. Popup Chọn đối tượng
-            ck_xpath = (
-                "//span[translate(text(),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='công khai'"
-                " or translate(text(),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='public']"
-            )
-            luu_xpath = "//div[contains(@aria-label,'Lưu') or contains(@aria-label,'Save')][@role='button']"
-            ck_els = driver.find_elements(By.XPATH, ck_xpath)
-            luu_els = driver.find_elements(By.XPATH, luu_xpath)
-            if ck_els and any(e.is_displayed() for e in ck_els) and luu_els and any(e.is_displayed() for e in luu_els):
-                print(f"[{uid}] Xử lý popup 'Chọn đối tượng' → chọn Công khai và Lưu...")
-                _do_click(driver, ck_xpath, ["công khai", "public"], timeout=5)
-                time.sleep(0.5)
-                _do_click(driver, luu_xpath, ["lưu", "save"], timeout=5)
-                time.sleep(1)
-
-            # 2. Popup Tiếp tục
-            tiep_xpath = (
-                "//div[@aria-label='Tiếp tục' or @aria-label='Continue'][@role='button']"
-                " | //span[text()='Tiếp tục' or text()='Continue']"
-            )
-            tiep_els = driver.find_elements(By.XPATH, tiep_xpath)
-            if tiep_els and any(e.is_displayed() for e in tiep_els):
-                _do_click(driver, tiep_xpath, ["tiếp tục", "continue"], timeout=5)
-                time.sleep(0.5)
-
-            # 3. Tìm ô input
+            # Tìm ô input
             for xp in tb_xpaths:
                 els = driver.find_elements(By.XPATH, xp)
                 for el in els:
@@ -373,7 +352,6 @@ def post_to_group(driver, uid, group_url, post_content=None, image_path=None) ->
     if not group_url.startswith("http"):
         group_url = f"https://www.facebook.com/groups/{group_url}"
 
-    print(f"[{uid}] 🚀 Truy cập nhóm: {group_url}")
     driver.get(group_url)
     time.sleep(random.uniform(4, 6))
 

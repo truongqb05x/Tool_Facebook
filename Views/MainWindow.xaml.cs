@@ -23,6 +23,8 @@ namespace FPlusClone.Views
         public MainWindow()
         {
             InitializeComponent();
+            SizeChanged += (s, e) => UpdateTabScrollButtons();
+            Loaded += (s, e) => UpdateTabScrollButtons();
         }
 
         private void DataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -40,6 +42,58 @@ namespace FPlusClone.Views
                 {
                     if (item is FacebookAccount acc) acc.IsSelected = false;
                 }
+            }
+        }
+
+        private void TabScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            UpdateTabScrollButtons();
+        }
+
+        private void TabScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (TabScrollViewer != null && TabScrollViewer.ScrollableWidth > 0)
+            {
+                double newOffset = TabScrollViewer.HorizontalOffset - (e.Delta * 0.5);
+                TabScrollViewer.ScrollToHorizontalOffset(System.Math.Max(0, System.Math.Min(TabScrollViewer.ScrollableWidth, newOffset)));
+                e.Handled = true;
+            }
+        }
+
+        private void BtnScrollTabsLeft_Click(object sender, RoutedEventArgs e)
+        {
+            if (TabScrollViewer != null)
+            {
+                double target = System.Math.Max(0, TabScrollViewer.HorizontalOffset - 160);
+                TabScrollViewer.ScrollToHorizontalOffset(target);
+            }
+        }
+
+        private void BtnScrollTabsRight_Click(object sender, RoutedEventArgs e)
+        {
+            if (TabScrollViewer != null)
+            {
+                double target = System.Math.Min(TabScrollViewer.ScrollableWidth, TabScrollViewer.HorizontalOffset + 160);
+                TabScrollViewer.ScrollToHorizontalOffset(target);
+            }
+        }
+
+        private void UpdateTabScrollButtons()
+        {
+            if (TabScrollViewer == null || btnScrollTabsLeft == null || btnScrollTabsRight == null) return;
+
+            if (TabScrollViewer.ScrollableWidth > 0)
+            {
+                btnScrollTabsLeft.Visibility = Visibility.Visible;
+                btnScrollTabsRight.Visibility = Visibility.Visible;
+
+                btnScrollTabsLeft.IsEnabled = TabScrollViewer.HorizontalOffset > 1;
+                btnScrollTabsRight.IsEnabled = TabScrollViewer.HorizontalOffset < TabScrollViewer.ScrollableWidth - 1;
+            }
+            else
+            {
+                btnScrollTabsLeft.Visibility = Visibility.Collapsed;
+                btnScrollTabsRight.Visibility = Visibility.Collapsed;
             }
         }
 

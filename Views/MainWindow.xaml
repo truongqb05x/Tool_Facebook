@@ -79,26 +79,92 @@
                     </Style.Triggers>
                 </Style>
             </Border.Style>
-            <StackPanel Orientation="Horizontal" Margin="5,0">
-                <ItemsControl ItemsSource="{Binding ChromeTabs}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="0,0,2,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Button Content="{Binding Header}" Grid.ColumnSpan="2" Style="{StaticResource TabHeaderButton}" Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="15,5,15,5"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Nút cuộn sang trái (<) -->
+                <Button x:Name="btnScrollTabsLeft" Grid.Column="0" Content="❮"
+                        Click="BtnScrollTabsLeft_Click"
+                        Width="26" Height="26" Margin="4,0,2,0"
+                        Background="Transparent" BorderThickness="0"
+                        Foreground="#5f6368" FontSize="11" FontWeight="Bold"
+                        Cursor="Hand" ToolTip="Cuộn sang trái"
+                        VerticalAlignment="Center" Visibility="Collapsed">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="#dadce0"/>
+                                    <Setter Property="Foreground" Value="#202124"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.3"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <!-- ScrollViewer chứa danh sách các Tab chức năng -->
+                <ScrollViewer x:Name="TabScrollViewer" Grid.Column="1"
+                              HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled"
+                              CanContentScroll="False"
+                              ScrollChanged="TabScrollViewer_ScrollChanged"
+                              PreviewMouseWheel="TabScrollViewer_PreviewMouseWheel">
+                    <ItemsControl ItemsSource="{Binding ChromeTabs}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,2,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Content="{Binding Header}" Grid.ColumnSpan="2" Style="{StaticResource TabHeaderButton}" Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="15,5,15,5"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Nút cuộn sang phải (>) -->
+                <Button x:Name="btnScrollTabsRight" Grid.Column="2" Content="❯"
+                        Click="BtnScrollTabsRight_Click"
+                        Width="26" Height="26" Margin="2,0,4,0"
+                        Background="Transparent" BorderThickness="0"
+                        Foreground="#5f6368" FontSize="11" FontWeight="Bold"
+                        Cursor="Hand" ToolTip="Cuộn sang phải"
+                        VerticalAlignment="Center" Visibility="Collapsed">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="#dadce0"/>
+                                    <Setter Property="Foreground" Value="#202124"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.3"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </Grid>
         </Border>
 
         <!-- Main Content Area -->
@@ -607,6 +673,11 @@
                                 <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Change Info">
                                     <Setter Property="Content">
                                         <Setter.Value><tabs:TabChangeInfoView/></Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Comment TTC">
+                                    <Setter Property="Content">
+                                        <Setter.Value><tabs:TabCommentTTCView/></Setter.Value>
                                     </Setter>
                                 </DataTrigger>
                             </Style.Triggers>
