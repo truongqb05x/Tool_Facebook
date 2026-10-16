@@ -338,7 +338,7 @@ def verify_and_relogin(driver, uid, cfg):
             
     if not is_logged_in:
         print(f"[{uid}] Phát hiện mất phiên đăng nhập, tiến hành login lại...")
-        acc_infos = cfg.get("SelectedAccountsInfo", [])
+        acc_infos = cfg.get("SelectedAccountsInfo", []) or cfg.get("Accounts", [])
         password = ""
         fa2 = ""
         cookie_str = ""

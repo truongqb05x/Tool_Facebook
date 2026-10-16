@@ -194,7 +194,7 @@ def get_global_profile_dir_from_settings():
             try:
                 with open(candidate, "r", encoding="utf-8") as f:
                     settings = json.load(f)
-                    p = settings.get("ProfilePath", "")
+                    p = settings.get("ProfilePath", "") or settings.get("profilePath", "")
                     if p: return p
             except:
                 pass

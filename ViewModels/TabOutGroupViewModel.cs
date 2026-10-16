@@ -413,29 +413,7 @@ namespace FPlusClone.ViewModels
 
         private void ExecuteStopTask()
         {
-            if (_runningProcess != null && !_runningProcess.HasExited)
-            {
-                try { _runningProcess.Kill(); } catch { }
-            }
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = "taskkill",
-                    Arguments = "/F /IM chrome.exe /T",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                });
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = "taskkill",
-                    Arguments = "/F /IM chromedriver.exe /T",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                });
-            }
-            catch { }
-
+            StopTaskProcess(_runningProcess);
             IsRunning = false;
             StatusText = "Đã dừng";
             Log("Đã dừng rời nhóm.");

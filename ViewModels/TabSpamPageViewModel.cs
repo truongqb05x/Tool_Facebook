@@ -526,25 +526,7 @@ namespace FPlusClone.ViewModels
         {
             if (!IsRunning) return;
 
-            try
-            {
-                if (_runningProcess != null && !_runningProcess.HasExited)
-                {
-                    _runningProcess.Kill(true);
-                }
-            }
-            catch { }
-
-            try
-            {
-                System.Diagnostics.Process[] chromeProcesses = System.Diagnostics.Process.GetProcessesByName("chrome");
-                foreach (var p in chromeProcesses)
-                {
-                    try { p.Kill(); } catch { }
-                }
-            }
-            catch { }
-
+            StopTaskProcess(_runningProcess);
             IsRunning = false;
             StatusText = "Đã dừng";
             Log("Đã dừng tiến trình bởi người dùng.");

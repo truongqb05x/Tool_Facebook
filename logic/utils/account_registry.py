@@ -132,8 +132,106 @@ def get_assigned_kiot(uid, all_keys, mapping):
 def parse_proxy_str(proxy_str):
     if not proxy_str: return None
     parts = proxy_str.split(":")
-    if len(parts) < 4: return None
-    return {
-        "host": parts[0], "port": parts[1],
-        "user": parts[2], "pass": parts[3]
-    }
+    if len(parts) == 2:
+        return {"host": parts[0], "port": parts[1], "user": "1", "pass": "1"}
+    elif len(parts) >= 4:
+        return {"host": parts[0], "port": parts[1], "user": parts[2], "pass": parts[3]}
+    return None
+
+def resolve_task_proxy(uid, raw_proxy_field="", task_config=None, cycle_count=1):
+    """
+    Đồng bộ logic phân giải proxy hoàn toàn với task_runner.py / TabSpamGroup:
+    1. ProxyMethod từ Settings:
+       - 0: Không dùng proxy (DIRECT)
+       - 1: Proxy Tĩnh từ ProxyList (round-robin theo SelectedAccounts)
+       - 2: KiotProxy động (theo KiotProxyKey có cache & reset DCOM)
+    2. Fallback sang proxy gắn theo tài khoản nếu không có ProxyMethod.
+    """
+    proxy_config = None
+    proxy_str = None
+
+    if task_config:
+        proxy_method = task_config.get("ProxyMethod", 0)
+        if proxy_method == 1:  # Tĩnh
+            proxy_list = task_config.get("ProxyList", [])
+            if proxy_list:
+                selected_accounts = task_config.get("SelectedAccounts", [])
+                try:
+                    acc_index = selected_accounts.index(uid)
+                except ValueError:
+                    acc_index = 0
+                proxy_str = proxy_list[acc_index % len(proxy_list)]
+                proxy_config = parse_proxy_str(proxy_str)
+        elif proxy_method == 2:  # KiotProxy
+            kiot_key = task_config.get("KiotProxyKey", "")
+            is_reset_dcom = task_config.get("IsResetDcom", False)
+            reset_dcom_after = task_config.get("ResetDcomAfter", 2)
+            if kiot_key:
+                from utils.kiot_proxy import get_new_kiot_proxy, parse_kiot_proxy_string
+                from core.globals import KIOT_PROXY_LOCK, KIOT_PROXY_CACHE
+                kiot_proxy_str = None
+                with KIOT_PROXY_LOCK:
+                    cached = KIOT_PROXY_CACHE.get(kiot_key)
+                    need_new = False
+                    if not cached:
+                        need_new = True
+                    else:
+                        if not is_reset_dcom:
+                            need_new = False
+                        else:
+                            if cached.get("last_turn") != cycle_count:
+                                turns_used = cached.get("turns_used", 1)
+                                if turns_used >= reset_dcom_after:
+                                    need_new = True
+                                else:
+                                    cached["last_turn"] = cycle_count
+                                    cached["turns_used"] = turns_used + 1
+                                    need_new = False
+                            else:
+                                need_new = False
+
+                    if need_new:
+                        kiot_proxy_str = get_new_kiot_proxy(kiot_key)
+                        if kiot_proxy_str:
+                            KIOT_PROXY_CACHE[kiot_key] = {
+                                "proxy": kiot_proxy_str,
+                                "last_turn": cycle_count,
+                                "turns_used": 1
+                            }
+                    else:
+                        kiot_proxy_str = cached.get("proxy") if cached else None
+
+                if kiot_proxy_str:
+                    proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
+                    proxy_str = kiot_proxy_str
+        else:  # proxy_method == 0 -> Direct
+            proxy_config = "DIRECT"
+            proxy_str = "DIRECT"
+            raw_proxy_field = ""
+
+    # Fallback sang proxy riêng gắn theo tài khoản
+    if not proxy_config and raw_proxy_field:
+        if ":" not in raw_proxy_field and len(raw_proxy_field) > 10:
+            from utils.kiot_proxy import get_new_kiot_proxy, parse_kiot_proxy_string
+            from core.globals import KIOT_PROXY_LOCK, KIOT_PROXY_CACHE
+            assigned_kiot_key = raw_proxy_field
+            kiot_proxy_str = None
+            with KIOT_PROXY_LOCK:
+                cached = KIOT_PROXY_CACHE.get(assigned_kiot_key)
+                if not cached:
+                    kiot_proxy_str = get_new_kiot_proxy(assigned_kiot_key)
+                    if kiot_proxy_str:
+                        KIOT_PROXY_CACHE[assigned_kiot_key] = {"proxy": kiot_proxy_str}
+                else:
+                    kiot_proxy_str = cached.get("proxy")
+            if kiot_proxy_str:
+                proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
+                proxy_str = kiot_proxy_str
+        else:
+            proxy_str = raw_proxy_field
+            proxy_config = parse_proxy_str(proxy_str)
+
+    if proxy_config == "DIRECT":
+        proxy_config = None
+
+    return proxy_config, proxy_str

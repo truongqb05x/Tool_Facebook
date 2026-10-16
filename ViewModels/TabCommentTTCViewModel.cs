@@ -236,9 +236,24 @@ namespace FPlusClone.ViewModels
                 return;
             }
 
+            var appSettings = SettingsViewModel.Load();
+            var proxyLines = new System.Collections.Generic.List<string>();
+            if (appSettings.ProxyList != null)
+            {
+                proxyLines = appSettings.ProxyList
+                    .Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries)
+                    .Where(l => !string.IsNullOrWhiteSpace(l))
+                    .ToList();
+            }
+
+            var accountLines = selectedAccs.Select(a => $"{a.Account.Uid}|{a.Account.Password}|{a.Account.TwoFA}|{a.Account.Cookie}|{a.Proxy}").ToList();
+
             var fullConfig = new
             {
-                Accounts = selectedAccs.Select(a => $"{a.Account.Uid}|{a.Account.Password}|{a.Account.Cookie}|{a.Proxy}").ToList(),
+                ProfilePath = appSettings.ProfilePath ?? "",
+                Accounts = accountLines,
+                SelectedAccounts = selectedAccs.Select(a => a.Account.Uid).ToList(),
+                SelectedAccountsInfo = accountLines,
                 TtcAccessToken = TtcAccessToken.Trim(),
                 TtcCommentsList = TtcCommentsList.Select(c => new
                 {
@@ -250,6 +265,9 @@ namespace FPlusClone.ViewModels
                 MaxThreads = MaxThreads,
                 DelayMin = DelayMin,
                 DelayMax = DelayMax,
+                DelayAccountMin = DelayMin,
+                DelayAccountMax = DelayMax,
+
                 IsRepeat = IsRepeat,
                 RepeatCount = RepeatCount,
                 IsResetDcom = IsResetDcom,
@@ -257,7 +275,13 @@ namespace FPlusClone.ViewModels
                 ActionBeforePost = ActionBeforePost,
                 ConfigBeforePost = ConfigBeforePost,
                 ActionAfterPost = ActionAfterPost,
-                ConfigAfterPost = ConfigAfterPost
+                ConfigAfterPost = ConfigAfterPost,
+
+                // Proxy đồng nhất từ Settings
+                UseProxy = appSettings.UseProxy,
+                ProxyMethod = appSettings.ProxyMethod,
+                ProxyList = proxyLines,
+                KiotProxyKey = appSettings.KiotProxyKey ?? ""
             };
 
             string jsonConfig = JsonSerializer.Serialize(fullConfig, new JsonSerializerOptions { WriteIndented = true });
@@ -273,96 +297,17 @@ namespace FPlusClone.ViewModels
 
             try
             {
-                _runningProcess = new System.Diagnostics.Process();
-
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string scriptPath = Path.Combine(baseDir, "Logic", "actions", "comment_ttc.py");
-                if (!File.Exists(scriptPath) && baseDir.Contains("bin"))
-                {
-                    baseDir = Path.GetFullPath(Path.Combine(baseDir, "..", "..", ".."));
-                }
-
-                string configPath = Path.Combine(baseDir, "ttc_config.json");
-                File.WriteAllText(configPath, jsonConfig);
-
-                _runningProcess.StartInfo = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = "python",
-                    Arguments = $"-u Logic\\actions\\comment_ttc.py ttc_config.json",
-                    WorkingDirectory = baseDir,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = System.Text.Encoding.UTF8,
-                    StandardErrorEncoding = System.Text.Encoding.UTF8
-                };
-                _runningProcess.StartInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-                _runningProcess.EnableRaisingEvents = true;
+                _runningProcess = FPlusClone.Utils.ProcessHelper.CreatePythonProcess(
+                    "Logic\\actions\\comment_ttc.py", "ttc_config.json", jsonConfig);
 
                 _runningProcess.OutputDataReceived += (s, e) =>
                 {
-                    if (e.Data != null)
+                    HandleProcessOutputData(e.Data, line =>
                     {
-                        Application.Current.Dispatcher.Invoke(() =>
-                        {
-                            if (e.Data.Trim() == "UI_CLEAR_LOG")
-                            {
-                                LogText = "";
-                                return;
-                            }
-                            LogText += e.Data + "\n";
-                            if (LogText.Length > 10000)
-                                LogText = LogText.Substring(LogText.Length - 5000);
-
-                            // UI_STATUS|Die
-                            var matchDie = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_STATUS\|Die");
-                            if (matchDie.Success)
-                            {
-                                string uidStr = matchDie.Groups[1].Value.Trim();
-                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null)
-                                {
-                                    acc.Status = "Die";
-                                    var mainVm = Application.Current.MainWindow?.DataContext as MainViewModel;
-                                    mainVm?.UpdateAccountStatus(uidStr, "Die");
-                                }
-                            }
-
-                            // UI_STATUS|Live
-                            var matchLive = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_STATUS\|Live");
-                            if (matchLive.Success)
-                            {
-                                string uidStr = matchLive.Groups[1].Value.Trim();
-                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null)
-                                {
-                                    acc.Status = "Live";
-                                }
-                            }
-
-                            // UI_PROGRESS_SUCCESS
-                            var progressMatch = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
-                            if (progressMatch.Success)
-                            {
-                                string uidStr = progressMatch.Groups[1].Value.Trim();
-                                var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
-                                if (acc != null)
-                                {
-                                    var parts = (acc.Progress ?? "").Split('/');
-                                    if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
-                                    {
-                                        int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : MaxComments;
-                                        acc.Progress = $"{currentSuccess + 1}/{total}";
-                                    }
-                                    else
-                                    {
-                                        acc.Progress = $"1/{MaxComments}";
-                                    }
-                                }
-                            }
-                        });
-                    }
+                        if (line == "UI_CLEAR_LOG") { LogText = ""; return; }
+                        LogText += line + "\n";
+                        if (LogText.Length > 10000) LogText = LogText.Substring(LogText.Length - 5000);
+                    }, MaxComments);
                 };
 
                 _runningProcess.ErrorDataReceived += (s, e) =>
@@ -405,33 +350,8 @@ namespace FPlusClone.ViewModels
         private void ExecuteStopTask()
         {
             AppendLog("[HỆ THỐNG] Đang dừng tác vụ Comment TTC...");
-            try
-            {
-                if (_runningProcess != null && !_runningProcess.HasExited)
-                {
-                    try
-                    {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = "taskkill",
-                            Arguments = $"/F /PID {_runningProcess.Id} /T",
-                            CreateNoWindow = true,
-                            UseShellExecute = false
-                        });
-                    }
-                    catch { }
-
-                    try { _runningProcess.Kill(); } catch { }
-                }
-            }
-            catch (Exception ex)
-            {
-                AppendLog($"[HỆ THỐNG] Lỗi khi dừng tiến trình: {ex.Message}");
-            }
-            finally
-            {
-                IsRunning = false;
-            }
+            StopTaskProcess(_runningProcess);
+            IsRunning = false;
         }
 
         private void AppendLog(string message)

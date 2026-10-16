@@ -33,13 +33,14 @@ logging.getLogger('seleniumwire').setLevel(logging.CRITICAL)
 
 from utils.driver_utils import create_driver
 from config import config
-from utils.account_registry import parse_proxy_str
+from utils.account_registry import parse_proxy_str, resolve_task_proxy
 from utils.helpers import safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire, get_profile_path
 from core.globals import get_window_pos
 from actions.feed_actions import warm_up_account
 from actions.utils.read_notifications import read_one_random_notification
 from actions.utils.chat_two_ways import run_two_way_chat
-from actions.utils.login import login_with_credentials
+from actions.utils.login import login_with_credentials, verify_and_relogin
+from actions.utils.change_language_vie import check_and_change_language_to_vi
 from utils.scan_group import get_joined_groups
 
 def spin_text(text):
@@ -413,7 +414,7 @@ def verify_uid(dr, t_uid):
         pass
     return False
 
-def run_single_account_post(cookie_line, slot_index, task_config):
+def run_single_account_post(cookie_line, slot_index, task_config, cycle_count=1):
     """Xử lý quy trình đăng bài nhóm cho 1 tài khoản."""
     parts = cookie_line.split("|")
     uid = parts[0].strip()
@@ -428,27 +429,23 @@ def run_single_account_post(cookie_line, slot_index, task_config):
         elif p.isalnum() and len(p) >= 10:
             fa2_secret = p
 
-    proxy_str = None
-    if len(parts) >= 4:
-        last_part = parts[-1].strip()
-        if ":" in last_part and "c_user=" not in last_part and "sb=" not in last_part:
-            proxy_str = last_part
+    proxy_field = ""
+    if len(parts) >= 5:
+        p_last = parts[-1].strip()
+        if ":" in p_last or (p_last.isalnum() and len(p_last) > 10 and "c_user=" not in p_last):
+            proxy_field = p_last
+    elif len(parts) >= 4:
+        p_last = parts[-1].strip()
+        if ":" in p_last and "c_user=" not in p_last:
+            proxy_field = p_last
 
-    proxy_config = parse_proxy_str(proxy_str) if proxy_str else None
-    profile_path = get_profile_path(uid)
+    proxy_config, proxy_str = resolve_task_proxy(uid, proxy_field, task_config, cycle_count)
+    custom_profile_dir = task_config.get("ProfilePath") or task_config.get("profilePath")
+    profile_path = get_profile_path(uid, custom_profile_dir=custom_profile_dir)
     win_pos = get_window_pos(slot_index)
 
-    print(f"[{uid}] 🚀 Bắt đầu tài khoản với slot #{slot_index}...")
-    if proxy_str:
-        print(f"[{uid}] 🌐 Sử dụng proxy: {proxy_str}")
-
-    actual_cookies = []
-    if cookie_str:
-        for c in cookie_str.split(";"):
-            c = c.strip()
-            if "=" in c:
-                k, v = c.split("=", 1)
-                actual_cookies.append({"name": k.strip(), "value": v.strip()})
+    _proxy_display = ":".join((proxy_str or "Direct").split(":")[:2])
+    print(f"[{uid}] 🚀 Bắt đầu tài khoản với slot #{slot_index} (Proxy: {_proxy_display})...")
 
     driver = None
     try:
@@ -472,35 +469,22 @@ def run_single_account_post(cookie_line, slot_index, task_config):
                 print(f"[{uid}] UI_STATUS|Die")
                 return False
 
-        # Kiểm tra Login
-        is_logged_in = verify_uid(driver, uid)
-        if not is_logged_in:
-            if actual_cookies:
-                expiry_time = int(time.time()) + (365 * 24 * 3600)
-                for c_dict in actual_cookies:
-                    try:
-                        c_dict["domain"] = ".facebook.com"
-                        c_dict["path"] = "/"
-                        c_dict["expiry"] = expiry_time
-                        driver.add_cookie(c_dict)
-                    except Exception:
-                        pass
-                driver.refresh()
-                time.sleep(6)
-                is_logged_in = verify_uid(driver, uid)
-
-            if not is_logged_in and password:
-                print(f"[{uid}] Thử đăng nhập lại bằng thông tin tài khoản...")
-                login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
-                time.sleep(5)
-                is_logged_in = verify_uid(driver, uid)
+        # Kiểm tra Login và Đăng nhập lại theo phương thức hệ thống (Cookie / Password / 2FA / Tự động)
+        print(f"[{uid}] 🔍 Đang kiểm tra trạng thái đăng nhập...")
+        is_logged_in = verify_and_relogin(driver, uid, task_config)
 
         if not is_logged_in:
             print(f"[{uid}] ❌ Đăng nhập thất bại!")
             print(f"[{uid}] UI_STATUS|Die")
             return False
 
+        try:
+            check_and_change_language_to_vi(driver, uid)
+        except Exception:
+            pass
+
         print(f"[{uid}] ✅ Đăng nhập thành công!")
+        print(f"[{uid}] UI_STATUS|Live")
 
         # ── Hành động trước khi đăng bài (ActionBeforePost) ──
         if task_config.get("ActionBeforePost"):
@@ -621,13 +605,22 @@ def run_post_groups(task_config):
         batch_id = 0
         for i in range(0, len(accounts), max_threads):
             batch = accounts[i:i + max_threads]
+            proxy_turn = f"{cycle}_{batch_id}"
             print(f"\n📦 Chạy đợt #{batch_id + 1} ({len(batch)} tài khoản)...")
 
             with ThreadPoolExecutor(max_workers=max_threads) as executor:
                 futures = []
                 for idx, acc_line in enumerate(batch):
                     slot = idx % max_threads
-                    futures.append(executor.submit(run_single_account_post, acc_line, slot, task_config))
+                    futures.append(executor.submit(run_single_account_post, acc_line, slot, task_config, proxy_turn))
+
+                    # Giãn cách mở tài khoản giữa các luồng
+                    delay_acc_min = int(task_config.get("DelayAccountMin", 0))
+                    delay_acc_max = int(task_config.get("DelayAccountMax", 0))
+                    if delay_acc_max > 0 and idx < len(batch) - 1:
+                        delay_s = random.randint(delay_acc_min, delay_acc_max)
+                        time.sleep(delay_s)
+
                 for f in futures:
                     try:
                         f.result()
@@ -636,6 +629,8 @@ def run_post_groups(task_config):
 
             accounts_processed += len(batch)
             batch_id += 1
+            if batch_id > 0:
+                print("UI_CLEAR_LOG")
 
             # Xử lý Reset DCOM sau N tài khoản
             if is_reset_dcom and reset_dcom_after > 0 and accounts_processed >= reset_dcom_after:
@@ -646,6 +641,9 @@ def run_post_groups(task_config):
                     time.sleep(2)
                     subprocess.run(["net", "start", "RasMan"], capture_output=True, text=True, timeout=15)
                     time.sleep(8)
+                    from core.globals import KIOT_PROXY_LOCK, KIOT_PROXY_CACHE
+                    with KIOT_PROXY_LOCK:
+                        KIOT_PROXY_CACHE.clear()
                     accounts_processed = 0
                 except Exception as e_dcom:
                     print(f"⚠️ Lỗi reset DCOM: {e_dcom}")

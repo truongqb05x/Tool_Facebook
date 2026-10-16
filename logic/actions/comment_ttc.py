@@ -30,13 +30,14 @@ logging.getLogger('seleniumwire').setLevel(logging.CRITICAL)
 
 from utils.driver_utils import create_driver
 from config import config
-from utils.account_registry import parse_proxy_str
+from utils.account_registry import parse_proxy_str, resolve_task_proxy
 from utils.helpers import safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire, get_profile_path, type_human_like
 from core.globals import get_window_pos
 from actions.feed_actions import warm_up_account
 from actions.utils.read_notifications import read_one_random_notification
 from actions.utils.chat_two_ways import run_two_way_chat
-from actions.utils.login import login_with_credentials
+from actions.utils.login import login_with_credentials, verify_and_relogin
+from actions.utils.change_language_vie import check_and_change_language_to_vi
 from actions.TTC.get_job import fetch_ttc_jobs
 
 # Global state cho nhiệm vụ TTC
@@ -46,21 +47,7 @@ SEEN_TTC_JOBS = set()
 BLOCKED_ACCOUNTS = set()
 
 
-def verify_uid(dr, t_uid):
-    """Kiểm tra xem driver có đang đăng nhập đúng UID hay không"""
-    try:
-        ck_list = dr.get_cookies()
-        for ck in ck_list:
-            if ck.get("name") == "c_user":
-                return str(ck.get("value")) == str(t_uid)
-        
-        ps = dr.page_source
-        if t_uid in ps:
-            return True
-            
-        return "facebook.com/login" not in dr.current_url.lower() and "checkpoint" not in dr.current_url.lower()
-    except Exception:
-        return False
+
 
 
 def get_next_ttc_job(access_token, uid):
@@ -75,18 +62,20 @@ def get_next_ttc_job(access_token, uid):
         # Lấy thêm job mới từ TTC
         print(f"[{uid}] 🔄 Đang lấy thêm job mới từ TuongTacCheo...")
         try:
-            new_jobs = fetch_ttc_jobs(access_token=access_token, nick_chay=uid)
-            if new_jobs:
+            # Chỉ get job về từ TTC theo cấu hình mẫu trong get_job.py để các nick cùng chạy
+            new_jobs = fetch_ttc_jobs(access_token=access_token)
+            if new_jobs and isinstance(new_jobs, list):
                 commented_ids = set()
                 if os.path.exists(history_file):
                     with open(history_file, "r", encoding="utf-8") as f:
                         commented_ids = set(l.strip() for l in f if l.strip())
 
                 for j in new_jobs:
-                    jid = str(j.get("idpost"))
-                    if jid not in commented_ids and jid not in SEEN_TTC_JOBS:
-                        GLOBAL_TTC_JOBS.append(j)
-                        SEEN_TTC_JOBS.add(jid)
+                    if isinstance(j, dict) and "idpost" in j:
+                        jid = str(j.get("idpost"))
+                        if jid not in commented_ids and jid not in SEEN_TTC_JOBS:
+                            GLOBAL_TTC_JOBS.append(j)
+                            SEEN_TTC_JOBS.add(jid)
 
             if GLOBAL_TTC_JOBS:
                 return GLOBAL_TTC_JOBS.pop(0)
@@ -254,14 +243,13 @@ def execute_comment_on_post(driver, uid, job_link, job_id, comments_list):
         return False
 
 
-def run_single_account_ttc(account_line, slot_index, task_config):
+def run_single_account_ttc(account_line, slot_index, task_config, cycle_count=1):
     """Xử lý toàn bộ quy trình cho một tài khoản Facebook chạy Comment TTC"""
     parts = account_line.split("|")
     uid = parts[0].strip()
     password = parts[1].strip() if len(parts) > 1 else ""
     fa2_secret = ""
     cookie_str = ""
-    proxy_str = ""
 
     for p in parts[2:]:
         p = p.strip()
@@ -269,29 +257,26 @@ def run_single_account_ttc(account_line, slot_index, task_config):
             continue
         if "c_user=" in p or "sb=" in p or "datr=" in p:
             cookie_str = p
-        elif p.isalnum() and len(p) >= 14 and len(p) <= 36:
+        elif p.isalnum() and len(p) >= 10:
             fa2_secret = p
 
+    proxy_field = ""
     if len(parts) >= 5:
-        last_part = parts[-1].strip()
-        if ":" in last_part and "c_user=" not in last_part and "sb=" not in last_part:
-            proxy_str = last_part
+        p_last = parts[-1].strip()
+        if ":" in p_last or (p_last.isalnum() and len(p_last) > 10 and "c_user=" not in p_last):
+            proxy_field = p_last
+    elif len(parts) >= 4:
+        p_last = parts[-1].strip()
+        if ":" in p_last and "c_user=" not in p_last:
+            proxy_field = p_last
 
-    proxy_config = parse_proxy_str(proxy_str) if proxy_str else None
-    profile_path = get_profile_path(uid)
+    proxy_config, proxy_str = resolve_task_proxy(uid, proxy_field, task_config, cycle_count)
+    custom_profile_dir = task_config.get("ProfilePath") or task_config.get("profilePath")
+    profile_path = get_profile_path(uid, custom_profile_dir=custom_profile_dir)
     win_pos = get_window_pos(slot_index)
 
-    print(f"[{uid}] 🚀 Bắt đầu tài khoản với slot #{slot_index} (Comment TTC)...")
-    if proxy_str:
-        print(f"[{uid}] 🌐 Sử dụng proxy: {proxy_str}")
-
-    actual_cookies = []
-    if cookie_str:
-        for c in cookie_str.split(";"):
-            c = c.strip()
-            if "=" in c:
-                k, v = c.split("=", 1)
-                actual_cookies.append({"name": k.strip(), "value": v.strip()})
+    _proxy_display = ":".join((proxy_str or "Direct").split(":")[:2])
+    print(f"[{uid}] 🚀 Bắt đầu tài khoản với slot #{slot_index} (Proxy: {_proxy_display})...")
 
     driver = None
     try:
@@ -315,33 +300,19 @@ def run_single_account_ttc(account_line, slot_index, task_config):
                 print(f"[{uid}] UI_STATUS|Die")
                 return False
 
-        # Kiểm tra Login
-        is_logged_in = verify_uid(driver, uid)
-        if not is_logged_in:
-            if actual_cookies:
-                expiry_time = int(time.time()) + (365 * 24 * 3600)
-                for c_dict in actual_cookies:
-                    try:
-                        c_dict["domain"] = ".facebook.com"
-                        c_dict["path"] = "/"
-                        c_dict["expiry"] = expiry_time
-                        driver.add_cookie(c_dict)
-                    except Exception:
-                        pass
-                driver.refresh()
-                time.sleep(6)
-                is_logged_in = verify_uid(driver, uid)
-
-            if not is_logged_in and password:
-                print(f"[{uid}] Thử đăng nhập lại bằng thông tin tài khoản...")
-                login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
-                time.sleep(5)
-                is_logged_in = verify_uid(driver, uid)
+        # Kiểm tra Login và Đăng nhập lại theo phương thức hệ thống (Cookie / Password / 2FA / Tự động)
+        print(f"[{uid}] 🔍 Đang kiểm tra trạng thái đăng nhập...")
+        is_logged_in = verify_and_relogin(driver, uid, task_config)
 
         if not is_logged_in:
             print(f"[{uid}] ❌ Đăng nhập thất bại!")
             print(f"[{uid}] UI_STATUS|Die")
             return False
+
+        try:
+            check_and_change_language_to_vi(driver, uid)
+        except Exception:
+            pass
 
         print(f"[{uid}] ✅ Đăng nhập thành công!")
         print(f"[{uid}] UI_STATUS|Live")
@@ -369,11 +340,17 @@ def run_single_account_ttc(account_line, slot_index, task_config):
             delay_max = delay_min
 
         success_count = 0
+        retry_no_job = 0
         while success_count < max_comments:
             job = get_next_ttc_job(ttc_token, uid)
             if not job:
-                print(f"[{uid}] ⚠️ Không còn job TTC mới lúc này. Hoàn thành lượt chạy.")
-                break
+                retry_no_job += 1
+                wait_time = random.randint(10, 15)
+                print(f"[{uid}] ⏳ Tạm thời chưa có job mới từ TTC, chờ {wait_time}s để thử lại (Lần {retry_no_job})...")
+                time.sleep(wait_time)
+                continue
+
+            retry_no_job = 0
 
             job_id = job.get("idpost")
             job_link = job.get("link")
@@ -447,23 +424,70 @@ def run_comment_ttc(config_file_path=None):
     max_threads = int(task_config.get("MaxThreads", 3))
     is_repeat = task_config.get("IsRepeat", False)
     repeat_count = int(task_config.get("RepeatCount", 1)) if is_repeat else 1
+    if repeat_count < 1:
+        repeat_count = 1
+
+    is_reset_dcom = task_config.get("IsResetDcom", False)
+    reset_dcom_after = int(task_config.get("ResetDcomAfter", 5))
+    accounts_processed = 0
 
     print(f"🚀 BẮT ĐẦU TIẾN TRÌNH COMMENT TTC ({len(accounts)} tài khoản, {max_threads} luồng, {repeat_count} vòng lặp)")
 
-    for loop_idx in range(repeat_count):
-        if loop_idx > 0:
-            print(f"\n🔄 Bắt đầu vòng lặp thứ {loop_idx + 1}/{repeat_count}...")
+    cycle = 1
+    while cycle <= repeat_count:
+        if is_repeat:
+            print(f"\n🔄 BẮT ĐẦU VÒNG LẶP THỨ {cycle}/{repeat_count}...")
 
-        with ThreadPoolExecutor(max_workers=max_threads) as executor:
-            futures = []
-            for idx, acc_line in enumerate(accounts):
-                futures.append(executor.submit(run_single_account_ttc, acc_line, idx, task_config))
+        batch_id = 0
+        for i in range(0, len(accounts), max_threads):
+            batch = accounts[i:i + max_threads]
+            proxy_turn = f"{cycle}_{batch_id}"
+            print(f"\n📦 Chạy đợt #{batch_id + 1} ({len(batch)} tài khoản)...")
 
-            for fut in futures:
+            with ThreadPoolExecutor(max_workers=max_threads) as executor:
+                futures = []
+                for idx, acc_line in enumerate(batch):
+                    slot = idx % max_threads
+                    futures.append(executor.submit(run_single_account_ttc, acc_line, slot, task_config, proxy_turn))
+
+                    # Giãn cách mở tài khoản giữa các luồng
+                    delay_acc_min = int(task_config.get("DelayAccountMin", 0))
+                    delay_acc_max = int(task_config.get("DelayAccountMax", 0))
+                    if delay_acc_max > 0 and idx < len(batch) - 1:
+                        delay_s = random.randint(delay_acc_min, delay_acc_max)
+                        time.sleep(delay_s)
+
+                for fut in futures:
+                    try:
+                        fut.result()
+                    except Exception as ex:
+                        print(f"❌ Lỗi luồng: {ex}")
+
+            accounts_processed += len(batch)
+            batch_id += 1
+            if batch_id > 0:
+                print("UI_CLEAR_LOG")
+
+            # Xử lý Reset DCOM sau N tài khoản
+            if is_reset_dcom and reset_dcom_after > 0 and accounts_processed >= reset_dcom_after:
+                print(f"🔄 Đã chạy qua {accounts_processed} tài khoản → Tiến hành Reset DCOM lấy IP mới...")
                 try:
-                    fut.result()
-                except Exception as ex:
-                    print(f"❌ Lỗi luồng: {ex}")
+                    import subprocess
+                    subprocess.run(["net", "stop", "RasMan"], capture_output=True, text=True, timeout=15)
+                    time.sleep(2)
+                    subprocess.run(["net", "start", "RasMan"], capture_output=True, text=True, timeout=15)
+                    time.sleep(8)
+                    from core.globals import KIOT_PROXY_LOCK, KIOT_PROXY_CACHE
+                    with KIOT_PROXY_LOCK:
+                        KIOT_PROXY_CACHE.clear()
+                    accounts_processed = 0
+                except Exception as e_dcom:
+                    print(f"⚠️ Lỗi reset DCOM: {e_dcom}")
+
+        cycle += 1
+        if cycle <= repeat_count:
+            print(f" Nghỉ 60s trước khi sang vòng lặp tiếp theo...")
+            time.sleep(60)
 
     print("\n🏁 TẤT CẢ TIẾN TRÌNH COMMENT TTC ĐÃ HOÀN THÀNH!")
 

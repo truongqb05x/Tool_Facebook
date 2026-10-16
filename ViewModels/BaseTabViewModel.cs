@@ -171,6 +171,80 @@ namespace FPlusClone.ViewModels
             }
         }
 
+        /// <summary>
+        /// Dừng tiến trình chạy Python và dọn dẹp Chrome/Chromedriver
+        /// </summary>
+        public void StopTaskProcess(System.Diagnostics.Process runningProcess)
+        {
+            FPlusClone.Utils.ProcessHelper.StopProcessAndChrome(runningProcess);
+        }
+
+        /// <summary>
+        /// Xử lý dữ liệu đầu ra từ tiến trình Python: cập nhật Log, bắt trạng thái Live/Die và cập nhật tiến độ
+        /// </summary>
+        public void HandleProcessOutputData(string data, Action<string> appendLogAction, int targetTotal = 1)
+        {
+            if (string.IsNullOrEmpty(data)) return;
+
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                if (data.Trim() == "UI_CLEAR_LOG")
+                {
+                    appendLogAction?.Invoke("UI_CLEAR_LOG");
+                    return;
+                }
+
+                appendLogAction?.Invoke(data);
+
+                // UI_STATUS|Die
+                var matchDie = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_STATUS\|Die");
+                if (matchDie.Success)
+                {
+                    string uidStr = matchDie.Groups[1].Value.Trim();
+                    var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
+                    if (acc != null)
+                    {
+                        acc.Status = "Die";
+                        var mainVm = Application.Current.MainWindow?.DataContext as MainViewModel;
+                        mainVm?.UpdateAccountStatus(uidStr, "Die");
+                    }
+                }
+
+                // UI_STATUS|Live
+                var matchLive = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_STATUS\|Live");
+                if (matchLive.Success)
+                {
+                    string uidStr = matchLive.Groups[1].Value.Trim();
+                    var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
+                    if (acc != null)
+                    {
+                        acc.Status = "Live";
+                    }
+                }
+
+                // UI_PROGRESS_SUCCESS
+                var progressMatch = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
+                if (progressMatch.Success)
+                {
+                    string uidStr = progressMatch.Groups[1].Value.Trim();
+                    var acc = TaskAccounts.FirstOrDefault(a => a.Account.Uid == uidStr);
+                    if (acc != null)
+                    {
+                        var parts = (acc.Progress ?? "").Split('/');
+                        if (parts.Length > 0 && int.TryParse(parts[0], out int currentSuccess))
+                        {
+                            int total = parts.Length > 1 && int.TryParse(parts[1], out int t) ? t : targetTotal;
+                            acc.Progress = $"{currentSuccess + 1}/{total}";
+                        }
+                        else
+                        {
+                            acc.Progress = $"1/{targetTotal}";
+                        }
+                    }
+                }
+            });
+        }
+
         public event PropertyChangedEventHandler PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
         {
