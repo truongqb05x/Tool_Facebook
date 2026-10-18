@@ -78,6 +78,13 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             print(f"[{uid}]  Không có danh sách nhóm để tham gia.")
             return False
         
+        is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
+        if is_mobile:
+            from actions.m_facebook.join_group import join_single_group_m
+            do_join = join_single_group_m
+        else:
+            do_join = join_single_group
+
         idx = 0
         while idx < len(group_join_list):
             gid = group_join_list[idx].strip()
@@ -86,7 +93,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 continue
             
             try:
-                success = join_single_group(driver, wait, uid, gid)
+                success = do_join(driver, wait, uid, gid)
                 if success == "SKIP":
                     idx += 1
                     continue
@@ -112,7 +119,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                             window_pos=win_pos,
                             user_agent=user_agent
                         )
-                        driver.get("https://www.facebook.com/")
+                        target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
+                        driver.get(target_home)
                         time.sleep(5)
                         
                         # Check checkpoint và login giống như lúc mở tab
@@ -120,7 +128,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                         if "checkpoint" in current_url.lower() or is_checkpoint(driver):
                             if is_soft_checkpoint(driver):
                                 print(f"[{uid}]  Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
-                                driver.get("https://www.facebook.com/")
+                                driver.get(target_home)
                                 time.sleep(5)
                                 if is_checkpoint(driver):
                                     print(f"[{uid}]  Vẫn còn CHECKPOINT. Bỏ qua tài khoản.")
@@ -133,7 +141,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                                 return False
                                 
                         if not verify_uid(driver, uid):
-                            driver.get("https://www.facebook.com/me")
+                            driver.get(f"{target_home}me")
                             time.sleep(5)
                             if not verify_uid(driver, uid):
                                 print(f"[{uid}] Session lỗi hoặc không trùng UID sau khi khởi tạo lại. Đang xóa tài khoản...")
@@ -158,7 +166,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                     window_pos=win_pos,
                     user_agent=user_agent
                 )
-                driver.get("https://www.facebook.com/")
+                target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
+                driver.get(target_home)
                 time.sleep(5)
                 
                 # Check checkpoint và login giống như lúc mở tab
@@ -166,7 +175,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 if "checkpoint" in current_url.lower() or is_checkpoint(driver):
                     if is_soft_checkpoint(driver):
                         print(f"[{uid}]  Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
-                        driver.get("https://www.facebook.com/")
+                        driver.get(target_home)
                         time.sleep(5)
                         if is_checkpoint(driver):
                             print(f"[{uid}]  Vẫn còn CHECKPOINT. Bỏ qua tài khoản.")
@@ -179,7 +188,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                         return False
                         
                 if not verify_uid(driver, uid):
-                    driver.get("https://www.facebook.com/me")
+                    driver.get(f"{target_home}me")
                     time.sleep(5)
                     if not verify_uid(driver, uid):
                         print(f"[{uid}] Session lỗi hoặc không trùng UID sau khi khởi tạo lại. Đang xóa tài khoản...")
@@ -190,7 +199,9 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
 
             idx += 1
             if idx < len(group_join_list):
-                delay = random.randint(5, 10)
+                d_min = task_config.get("DelayAccountMin", 5) if task_config else 5
+                d_max = task_config.get("DelayAccountMax", 10) if task_config else 10
+                delay = random.randint(min(d_min, d_max), max(d_min, d_max))
                 #print(f"[{uid}]  Nghỉ {delay}s trước khi chuyển sang nhóm tiếp theo...")
                 time.sleep(delay)
         

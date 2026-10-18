@@ -51,6 +51,37 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
+        private bool _isMobileFacebook;
+        public bool IsMobileFacebook
+        {
+            get => _isMobileFacebook;
+            set
+            {
+                if (_isMobileFacebook != value)
+                {
+                    _isMobileFacebook = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsWwwFacebook));
+                }
+            }
+        }
+
+        public bool IsWwwFacebook
+        {
+            get => !_isMobileFacebook;
+            set
+            {
+                if (value)
+                {
+                    IsMobileFacebook = false;
+                }
+                else
+                {
+                    IsMobileFacebook = true;
+                }
+            }
+        }
+
         public ICommand LoadGroupIdsCommand { get; }
         public ICommand StartTaskCommand { get; }
         public ICommand StopTaskCommand { get; }
@@ -76,7 +107,8 @@ namespace FPlusClone.ViewModels
                     { "IsResetDcom", IsResetDcom },
                     { "ResetDcomAfter", ResetDcomAfter },
                     { "IsRepeat", IsRepeat },
-                    { "RepeatCount", RepeatCount }
+                    { "RepeatCount", RepeatCount },
+                    { "IsMobileFacebook", IsMobileFacebook }
                 };
                 string json = System.Text.Json.JsonSerializer.Serialize(config);
                 System.IO.File.WriteAllText("join_group_ui_settings.json", json);
@@ -102,6 +134,7 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
                         if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
                         if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                        if (config.TryGetValue("IsMobileFacebook", out v)) IsMobileFacebook = v.GetBoolean();
                     }
                 }
             }
@@ -199,6 +232,7 @@ namespace FPlusClone.ViewModels
                 SelectedAccountsInfo = accountLines,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
+                IsMobileFacebook = IsMobileFacebook,
                 
                 ProxyMethod = appSettings.ProxyMethod,
                 ProxyList = proxyLines,
@@ -217,7 +251,7 @@ namespace FPlusClone.ViewModels
             IsRunning = true;
             StatusText = "Đang chạy";
             LogText = "";
-            Log("Bắt đầu tham gia nhóm...");
+            Log($"Bắt đầu tham gia nhóm trên giao diện: {(IsMobileFacebook ? "m.facebook" : "www.facebook")}...");
             
             try
             {

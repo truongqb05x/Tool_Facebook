@@ -64,6 +64,22 @@
                         <StackPanel Grid.Column="2">
                             <Border Background="#f8f9fa" BorderBrush="#dadce0" BorderThickness="1" Padding="15">
                                 <StackPanel>
+                                    <!-- Giao diện Facebook (Demo UI) -->
+                                    <Grid Margin="0,0,0,15">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <TextBlock Text="Giao diện Facebook" FontSize="12" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Web / Mobile" FontSize="11" Foreground="#888"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <CheckBox x:Name="chkWwwFb" Content="www" IsChecked="{Binding IsWwwFacebook}" VerticalAlignment="Center" Margin="0,0,10,0" Cursor="Hand" Click="ChkWwwFb_Click"/>
+                                            <CheckBox x:Name="chkMobileFb" Content="m" IsChecked="{Binding IsMobileFacebook}" VerticalAlignment="Center" Cursor="Hand" Click="ChkMobileFb_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+
                                     <Grid Margin="0,0,0,15">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>

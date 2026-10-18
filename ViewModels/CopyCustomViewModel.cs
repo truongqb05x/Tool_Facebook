@@ -35,7 +35,7 @@ namespace FPlusClone.ViewModels
 
             ColumnOptions = new ObservableCollection<string>
             {
-                "None", "UID", "Pass", "Cookie", "Token", "Email", "PassEmail", "2FA", "Proxy", "UserAgent", "Name", "Birthday", "Note"
+                "None", "UID", "Pass", "Cookie", "Token", "Email", "PassEmail", "Mail khôi phục", "2FA", "Proxy"
             };
 
             SelectedMappings = new ObservableCollection<MappingOption>();
@@ -82,12 +82,9 @@ namespace FPlusClone.ViewModels
                     case "Token": val = acc.Token; break;
                     case "Email": val = acc.Email; break;
                     case "PassEmail": val = acc.PassEmail; break;
+                    case "Mail khôi phục": val = acc.RecoveryEmail; break;
                     case "2FA": val = acc.TwoFA; break;
                     case "Proxy": val = acc.Proxy; break;
-                    case "UserAgent": val = acc.UserAgent; break;
-                    case "Name": val = acc.Name; break;
-                    case "Birthday": val = acc.Birthday; break;
-                    case "Note": val = acc.Note; break;
                 }
                 parts.Add(val ?? "");
             }

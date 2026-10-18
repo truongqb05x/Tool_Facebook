@@ -305,6 +305,31 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                     print(f"[{uid}]  [Mode 6] Trình duyệt đã đóng.")
                 return True
             
+            # --- KIỂM TRA CHẾ ĐỘ M.FACEBOOK (CHO MODE 5 THAM GIA NHÓM) ---
+            is_mobile_mode = (execution_mode == 5 and task_config and task_config.get("IsMobileFacebook", False))
+            if is_mobile_mode:
+                try:
+                    from actions.m_facebook.login import ensure_m_facebook_logged_in
+                    password = parts[1].strip() if len(parts) > 1 else ""
+                    login_ok = ensure_m_facebook_logged_in(
+                        driver=driver,
+                        uid=uid,
+                        password=password,
+                        cookie_str=cookie_str,
+                        fa2_secret=fa2_secret,
+                        flow_type=str(thread_index)
+                    )
+                    if not login_ok:
+                        print(f"[{uid}] ❌ Đăng nhập m.facebook không thành công.")
+                        is_dead = True
+                        return False
+                    login_verified = True
+                    break
+                except Exception as e_mlogin:
+                    print(f"[{uid}] ❌ Lỗi xử lý đăng nhập m.facebook: {e_mlogin}")
+                    is_dead = True
+                    return False
+
             # --- SMART LOGIN LOGIC ---
             driver.get("https://www.facebook.com/")
             # print(f"[{uid}]  Đang kiểm tra trạng thái login tại: {driver.current_url}")
