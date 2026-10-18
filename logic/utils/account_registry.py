@@ -3,12 +3,13 @@ import os
 import json
 import threading
 import random
-from utils.driver_utils import load_user_agents, get_random_ua
+from utils.driver_utils import load_user_agents, get_random_ua, resolve_resource_path
 
 # Constants
-ACCOUNT_PROXY_FILE = "resources/account_proxy.json"
-ACCOUNT_KIOT_FILE = "resources/account_kiot.json"
-ACCOUNT_UA_FILE = "resources/account_ua.json"
+ACCOUNT_PROXY_FILE = resolve_resource_path("account_proxy.json")
+ACCOUNT_KIOT_FILE = resolve_resource_path("account_kiot.json")
+ACCOUNT_UA_FILE = resolve_resource_path("account_ua.json")
+ACCOUNT_MOBILE_UA_FILE = resolve_resource_path("account_mobile_ua.json")
 
 # Locks
 PROXY_MAP_LOCK = threading.Lock()
@@ -51,38 +52,50 @@ def save_kiot_mapping(mapping):
         with open(ACCOUNT_KIOT_FILE, "w", encoding="utf-8") as f:
             json.dump(mapping, f, indent=4)
 
-def load_ua_mapping():
+def load_ua_mapping(is_mobile=False):
     """Tải mapping UID -> UserAgent từ JSON"""
     with UA_MAP_LOCK:
-        if os.path.exists(ACCOUNT_UA_FILE):
+        file_path = ACCOUNT_MOBILE_UA_FILE if is_mobile else ACCOUNT_UA_FILE
+        if os.path.exists(file_path):
             try:
-                with open(ACCOUNT_UA_FILE, "r", encoding="utf-8") as f:
+                with open(file_path, "r", encoding="utf-8") as f:
                     return json.load(f)
             except:
                 return {}
         return {}
 
-def save_ua_mapping(mapping):
+def save_ua_mapping(mapping, is_mobile=False):
     """Lưu mapping UID -> UserAgent vào JSON"""
     with UA_MAP_LOCK:
-        os.makedirs(os.path.dirname(ACCOUNT_UA_FILE), exist_ok=True)
-        with open(ACCOUNT_UA_FILE, "w", encoding="utf-8") as f:
+        file_path = ACCOUNT_MOBILE_UA_FILE if is_mobile else ACCOUNT_UA_FILE
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        with open(file_path, "w", encoding="utf-8") as f:
             json.dump(mapping, f, indent=4)
 
-def get_assigned_ua(uid, mapping):
-    """Lấy UserAgent đã gán hoặc gán mới từ file useragent.txt"""
+def get_assigned_ua(uid, mapping, is_mobile=False):
+    """Lấy UserAgent đã gán hoặc gán mới từ file useragent.txt (hoặc useragent_mobie.txt nếu mobile). Mặc định là www (desktop)."""
     if uid in mapping:
         return mapping[uid]
     
-    # Nếu chưa có, lấy ngẫu nhiên 1 cái từ useragent.txt rồi cố định luôn
-    uas = load_user_agents()
+    # Nếu chưa có, lấy ngẫu nhiên 1 cái từ file tương ứng rồi cố định luôn
+    uas = load_user_agents(is_mobile=is_mobile)
+    if not uas and not is_mobile:
+        from utils.driver_utils import DEFAULT_DESKTOP_UA
+        uas = [DEFAULT_DESKTOP_UA]
+        
     if uas:
         new_ua = get_random_ua(uas)
         if new_ua:
             mapping[uid] = new_ua
-            save_ua_mapping(mapping)
+            save_ua_mapping(mapping, is_mobile=is_mobile)
             return new_ua
     return None
+
+def load_mobile_ua_mapping():
+    return load_ua_mapping(is_mobile=True)
+
+def get_assigned_mobile_ua(uid, mapping):
+    return get_assigned_ua(uid, mapping, is_mobile=True)
 
 def get_assigned_proxy(uid, all_proxies, mapping):
     """Lấy proxy đã gán hoặc gán proxy mới duy nhất cho UID"""

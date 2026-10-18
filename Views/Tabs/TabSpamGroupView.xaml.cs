@@ -20,6 +20,31 @@ namespace FPlusClone.Views.Tabs
             }
         }
 
+        private void ChkWwwFb_Click(object sender, RoutedEventArgs e)
+        {
+            if (chkWwwFb.IsChecked == true)
+            {
+                chkMobileFb.IsChecked = false;
+            }
+            else
+            {
+                chkWwwFb.IsChecked = true;
+            }
+        }
+
+        private void ChkMobileFb_Click(object sender, RoutedEventArgs e)
+        {
+            if (chkMobileFb.IsChecked == true)
+            {
+                chkWwwFb.IsChecked = false;
+            }
+            else
+            {
+                chkWwwFb.IsChecked = true;
+                chkMobileFb.IsChecked = false;
+            }
+        }
+
         private void BtnAdvancedSettings_Click(object sender, RoutedEventArgs e)
         {
             var settingsWindow = new FPlusClone.Views.SpamGroupSettingsWindow();

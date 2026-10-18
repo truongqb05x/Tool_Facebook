@@ -98,6 +98,37 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
+        private bool _isMobileFacebook;
+        public bool IsMobileFacebook
+        {
+            get => _isMobileFacebook;
+            set
+            {
+                if (_isMobileFacebook != value)
+                {
+                    _isMobileFacebook = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsWwwFacebook));
+                }
+            }
+        }
+
+        public bool IsWwwFacebook
+        {
+            get => !_isMobileFacebook;
+            set
+            {
+                if (value)
+                {
+                    IsMobileFacebook = false;
+                }
+                else
+                {
+                    IsMobileFacebook = true;
+                }
+            }
+        }
+
         public ICommand StartTaskCommand { get; }
         public ICommand StopTaskCommand { get; }
         public ICommand OpenSettingsCommand { get; }
@@ -188,7 +219,8 @@ namespace FPlusClone.ViewModels
                 { "DelayAccountMax", DelayAccountMax },
                 { "IsResetDcom", IsResetDcom },
                 { "ResetDcomAfter", ResetDcomAfter },
-                { "IsCheckApproval", IsCheckApproval }
+                { "IsCheckApproval", IsCheckApproval },
+                { "IsMobileFacebook", IsMobileFacebook }
             };
             string json = System.Text.Json.JsonSerializer.Serialize(config);
             System.IO.File.WriteAllText("spam_group_ui_settings.json", json);
@@ -220,6 +252,7 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
                         if (config.TryGetValue("IsCheckApproval", out v)) IsCheckApproval = v.GetBoolean();
+                        if (config.TryGetValue("IsMobileFacebook", out v)) IsMobileFacebook = v.GetBoolean();
                     }
                 }
             }
@@ -349,7 +382,9 @@ namespace FPlusClone.ViewModels
 
                 // Reset DCOM
                 IsResetDcom = IsResetDcom,
-                ResetDcomAfter = ResetDcomAfter
+                ResetDcomAfter = ResetDcomAfter,
+                IsMobileFacebook = IsMobileFacebook,
+                IsCheckApproval = IsCheckApproval
             };
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);

@@ -121,7 +121,8 @@ def run_account_flow(cookie_line, window_index):
         driver, wait, _ = create_driver(
             user_data_dir=profile_path,
             proxy_config=proxy_config,
-            window_pos=win_pos
+            window_pos=win_pos,
+            is_mobile=True
         )
 
         print(f"[Thread-{flow_type}] Đang mở https://m.facebook.com/ ...")

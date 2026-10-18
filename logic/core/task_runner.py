@@ -19,7 +19,7 @@ KIOT_PROXY_CACHE = {}
 from utils.helpers import (
     is_checkpoint, is_soft_checkpoint, safe_url, cleanup_seleniumwire
 )
-from utils.driver_utils import create_driver, load_proxies
+from utils.driver_utils import create_driver
 from config import config
 
 # Modular imports
@@ -27,6 +27,7 @@ from utils.locks import FILE_LOCK
 from utils.account_registry import (
     load_proxy_mapping, save_proxy_mapping,
     load_ua_mapping, get_assigned_ua,
+    load_mobile_ua_mapping, get_assigned_mobile_ua,
     get_assigned_proxy, parse_proxy_str,
     load_kiot_mapping, get_assigned_kiot
 )
@@ -61,6 +62,12 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         # Vị trí cửa sổ
         win_pos = get_window_pos(thread_index)
         
+        # MẶC ĐỊNH LÀ WWW (Desktop UA):
+        # Chỉ khi nào tab có chỉ định IsMobileFacebook == True thì mới bật mobile UA
+        is_mobile_task = False
+        if task_config and isinstance(task_config, dict):
+            is_mobile_task = (task_config.get("IsMobileFacebook") is True)
+        
         # --- XỬ LÝ USER-AGENT TỪ COOKIE LINE ---
         user_agent = None
         actual_cookies = []
@@ -72,20 +79,33 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 k = k.strip()
                 v = v.strip()
                 if k.lower() == "useragent":
-                    try:
-                        # Thử giải mã Base64 (vì account.txt thường encode UA)
-                        user_agent = base64.b64decode(v).decode('utf-8')
-                        print(f"[{uid}]  Đã giải mã UA từ file account: {user_agent[:50]}...")
-                    except:
-                        user_agent = v
-                        print(f"[{uid}]  Sử dụng UA thô từ file account.")
+                    # Chỉ dùng UA trong file account khi đang ở chế độ www bình thường
+                    if not is_mobile_task:
+                        try:
+                            # Thử giải mã Base64 (vì account.txt thường encode UA)
+                            user_agent = base64.b64decode(v).decode('utf-8')
+                            print(f"[{uid}]  Đã giải mã UA từ file account: {user_agent[:50]}...")
+                        except:
+                            user_agent = v
+                            print(f"[{uid}]  Sử dụng UA thô từ file account.")
                 else:
                     actual_cookies.append({"name": k, "value": v})
         
-        # Nếu dòng account không có UA, dùng mapping cũ hoặc random
-        if not user_agent:
-            mapping_ua = load_ua_mapping()
-            user_agent = get_assigned_ua(uid, mapping_ua)
+        if is_mobile_task:
+            # Khi chọn m: khởi tạo Chrome dùng UA từ file useragent_mobie.txt
+            mapping_mobile_ua = load_mobile_ua_mapping()
+            user_agent = get_assigned_mobile_ua(uid, mapping_mobile_ua)
+            print(f"[{uid}]  📱 [Chế độ m.facebook] Sử dụng Mobile User-Agent: {user_agent[:60] if user_agent else 'None'}...")
+        else:
+            # MẶC ĐỊNH CHO TẤT CẢ CÁC TAB KHÁC & WWW: Luôn đảm bảo dùng Desktop UA
+            # Nếu UA trong cookie không hợp lệ hoặc chứa chuỗi mobile (iphone/android/mobile), dùng Desktop UA chuẩn
+            if not user_agent or any(m in user_agent.lower() for m in ["iphone", "android", "mobile"]):
+                mapping_ua = load_ua_mapping()
+                user_agent = get_assigned_ua(uid, mapping_ua)
+                if not user_agent:
+                    from utils.driver_utils import DEFAULT_DESKTOP_UA
+                    user_agent = DEFAULT_DESKTOP_UA
+            print(f"[{uid}]  💻 [Chế độ www] Sử dụng Desktop User-Agent: {user_agent[:60] if user_agent else 'None'}...")
         
         # Proxy handling
         proxy_config = None
@@ -265,12 +285,10 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
                         proxy_str = kiot_proxy_str
 
-            # Fallback to normal proxy mapping if no kiot proxy
+            # Không dùng proxy nếu chưa được cấu hình
             if not proxy_config:
-                mapping_proxy = load_proxy_mapping()
-                all_proxies = load_proxies()
-                proxy_str = get_assigned_proxy(uid, all_proxies, mapping_proxy)
-                proxy_config = parse_proxy_str(proxy_str)
+                proxy_config = None
+                proxy_str = "Direct"
         
         _proxy_display = ":".join((proxy_str or "Direct").split(":")[:2])
         print(f"[{uid}] {_proxy_display}")
@@ -292,7 +310,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 user_data_dir=profile_path, 
                 proxy_config=proxy_config, 
                 window_pos=win_pos,
-                user_agent=user_agent
+                user_agent=user_agent,
+                is_mobile=is_mobile_task
             )
             
             if execution_mode == 6:
@@ -305,8 +324,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                     print(f"[{uid}]  [Mode 6] Trình duyệt đã đóng.")
                 return True
             
-            # --- KIỂM TRA CHẾ ĐỘ M.FACEBOOK (CHO MODE 5 THAM GIA NHÓM) ---
-            is_mobile_mode = (execution_mode == 5 and task_config and task_config.get("IsMobileFacebook", False))
+            # --- KIỂM TRA CHẾ ĐỘ M.FACEBOOK (CHO MODE 1 SPAM GROUP & MODE 5 THAM GIA NHÓM) ---
+            is_mobile_mode = (execution_mode in (1, 5) and task_config and task_config.get("IsMobileFacebook", False))
             if is_mobile_mode:
                 try:
                     from actions.m_facebook.login import ensure_m_facebook_logged_in

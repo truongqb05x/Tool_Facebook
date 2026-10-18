@@ -13,32 +13,48 @@ from webdriver_manager.chrome import ChromeDriverManager
 
 from config import config
 
-PROXY_FILE = "resources/proxy.txt"
+def resolve_resource_path(filename):
+    """Tìm đường dẫn file trong resources dù chạy từ root hay Logic"""
+    candidates = [
+        os.path.join("resources", filename),
+        os.path.join("Logic", "resources", filename),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", filename),
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return candidates[0]
+
 MAX_RETRY = 5
-UA_FILE = "resources/useragent.txt"
-
-# Thêm file để lưu proxy blacklist
-PROXY_BLACKLIST_FILE = "resources/proxy_blacklist.txt"
-
-# File để lưu proxy đã xóa (có thể tái sử dụng khi proxy file rỗng)
-PROXY_DELETED_FILE = "resources/proxy_deleted.txt"
+UA_FILE = resolve_resource_path("useragent.txt")
+UA_MOBILE_FILE = resolve_resource_path("useragent_mobie.txt")
+DEFAULT_DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 
-def load_user_agents():
+def load_user_agents(is_mobile=False):
     uas = []
+    target_file = UA_MOBILE_FILE if is_mobile else UA_FILE
     try:
-        if os.path.exists(UA_FILE):
-            with open(UA_FILE, "r", encoding="utf-8") as f:
+        if os.path.exists(target_file):
+            with open(target_file, "r", encoding="utf-8") as f:
                 for line in f:
                     ua = line.strip()
                     if ua:
                         uas.append(ua)
         elif getattr(config, 'RESOURCE_LOGGING', True):
-            pass # print("⚠️ Không tìm thấy useragent.txt")
+            pass # print(f"⚠️ Không tìm thấy {target_file}")
     except Exception as e:
         if getattr(config, 'RESOURCE_LOGGING', True):
-            pass # print(f"⚠️ Lỗi đọc useragent.txt: {e}")
+            pass # print(f"⚠️ Lỗi đọc {target_file}: {e}")
+            
+    # Mặc định an toàn cho www: nếu danh sách trống thì dùng Desktop UA chuẩn
+    if not is_mobile and not uas:
+        uas = [DEFAULT_DESKTOP_UA]
     return uas
+
+
+def load_mobile_user_agents():
+    return load_user_agents(is_mobile=True)
 
 
 def get_random_ua(uas):
@@ -49,74 +65,6 @@ def get_random_ua(uas):
     return ua
 
 
-def load_proxies():
-    """Tải danh sách proxy từ file, loại bỏ proxy đã bị blacklist. Nếu file rỗng, tái sử dụng proxy đã xóa"""
-    all_proxies = []
-    
-    try:
-        # Tải blacklist nếu có
-        blacklist = set()
-        if os.path.exists(PROXY_BLACKLIST_FILE):
-            try:
-                with open(PROXY_BLACKLIST_FILE, "r", encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line:
-                            blacklist.add(line)
-            except:
-                pass
-        
-        # Tải proxy từ file chính
-        proxy_found = False
-        if os.path.exists(PROXY_FILE):
-            with open(PROXY_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    
-                    proxy_found = True
-                    # Kiểm tra xem proxy có trong blacklist không
-                    proxy_parts = line.split(":")
-                    if len(proxy_parts) >= 2:
-                        proxy_key = f"{proxy_parts[0]}:{proxy_parts[1]}"
-                        if proxy_key in blacklist:
-                            # print(f"⏭️ Bỏ qua proxy blacklisted: {proxy_key}")
-                            continue
-                    
-                    if len(proxy_parts) >= 4:
-                        host, port, user, pwd = proxy_parts[0:4]
-                        all_proxies.append({
-                            "host": host,
-                            "port": port,
-                            "user": user,
-                            "pass": pwd
-                        })
-        
-        if not all_proxies and not proxy_found:
-            if getattr(config, 'RESOURCE_LOGGING', True):
-                pass # print("⚠️ Không tìm thấy proxy.txt")
-    
-    except Exception as e:
-        if getattr(config, 'RESOURCE_LOGGING', True):
-            pass # print(f"❌ Lỗi tải proxy: {e}")
-    
-    return all_proxies
-
-
-def get_sequential_proxy(proxies, last_proxy_index):
-    """Lấy proxy theo thứ tự tuần tự (round-robin)"""
-    if not proxies:
-        return None, last_proxy_index
-    
-    # Tính index tiếp theo
-    next_index = (last_proxy_index + 1) % len(proxies)
-    proxy = proxies[next_index]
-    
-    # print(f"🎲 Chọn proxy ({next_index + 1}/{len(proxies)}): {proxy['host']}:{proxy['port']}")
-    return proxy, next_index
-
-
 def get_real_ip():
     try:
         return requests.get("https://icanhazip.com", timeout=8).text.strip()
@@ -124,7 +72,7 @@ def get_real_ip():
         return "UNKNOWN"
 
 
-def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None):
+def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, is_mobile=False):
     chrome_options = Options()
     if user_data_dir:
         chrome_options.add_argument(f"--user-data-dir={user_data_dir}")
@@ -145,13 +93,19 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None):
     # ===== USER AGENT =====
     if user_agent:
         chrome_options.add_argument(f"--user-agent={user_agent}")
-    else:
-        # Fallback logic cũ (Random) nếu không truyền vào
-        uas = load_user_agents()
+    elif is_mobile:
+        # Khi chọn mobile (m) mà chưa có UA cụ thể -> lấy từ useragent_mobie.txt
+        uas = load_user_agents(is_mobile=True)
         if uas:
             ua = get_random_ua(uas)
             if ua:
                 chrome_options.add_argument(f"--user-agent={ua}")
+    else:
+        # MẶC ĐỊNH CHO WWW (Desktop UA)
+        uas = load_user_agents(is_mobile=False)
+        ua = get_random_ua(uas) if uas else DEFAULT_DESKTOP_UA
+        if ua:
+            chrome_options.add_argument(f"--user-agent={ua}")
 
     # Tùy chọn load hình ảnh để tiết kiệm băng thông/tăng tốc
     load_images = getattr(config, 'LOAD_IMAGES', False)
@@ -188,18 +142,15 @@ def get_service():
             
     return Service(executable_path=_resolved_driver_path)
 
-def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None):
+def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None, is_mobile=False):
     """
     Tạo driver với proxy, window pos và user_agent cụ thể.
     proxy_config là dict: {"host":..., "port":..., "user":..., "pass":...}
+    Nếu is_mobile=True và không truyền user_agent thì tự động lấy từ useragent_mobie.txt.
     """
     
-    if proxy_config == "DIRECT":
+    if proxy_config == "DIRECT" or not proxy_config:
         proxy_config = None
-    elif not proxy_config:
-        proxies = load_proxies()
-        if proxies:
-            proxy_config = random.choice(proxies)
 
     seleniumwire_options = None
     if proxy_config:
@@ -215,7 +166,7 @@ def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_a
     
     try:
         service = get_service()
-        options = build_chrome_options(user_data_dir, window_pos, user_agent)
+        options = build_chrome_options(user_data_dir, window_pos, user_agent, is_mobile=is_mobile)
         
         if seleniumwire_options:
             driver = webdriver.Chrome(

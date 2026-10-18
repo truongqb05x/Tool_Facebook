@@ -117,7 +117,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                             user_data_dir=profile_path, 
                             proxy_config=proxy_config, 
                             window_pos=win_pos,
-                            user_agent=user_agent
+                            user_agent=user_agent,
+                            is_mobile=is_mobile
                         )
                         target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
                         driver.get(target_home)
@@ -164,7 +165,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                     user_data_dir=profile_path, 
                     proxy_config=proxy_config, 
                     window_pos=win_pos,
-                    user_agent=user_agent
+                    user_agent=user_agent,
+                    is_mobile=is_mobile
                 )
                 target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
                 driver.get(target_home)
@@ -444,8 +446,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
 
     if execution_mode == 1 and task_config:
         # print(f"[{uid}]  Sử dụng cấu hình từ UI...")
+        is_mobile = task_config.get("IsMobileFacebook", False)
         # Lấy danh sách Group ID từ CustomGroupCommentsList (logic mới)
         custom_list = task_config.get("CustomGroupCommentsList", [])
+        if is_mobile:
+            # Trên m.facebook: bỏ qua những group mang nội dung comment ảnh
+            custom_list = [c for c in custom_list if str(c.get("CommentType", "")).lower() != "image" and not c.get("ImagePath")]
         g_list = [c.get("GroupId", "").strip() for c in custom_list if c.get("GroupId", "").strip()]
         if not g_list:
             # Fallback: quét group đã tham gia nếu không có custom list
@@ -565,7 +571,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 print(f"[{uid}]  Đã thử hết toàn bộ danh sách group.")
                 break
 
-            result = process_group_cycle(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
+            is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
+            if is_mobile:
+                from actions.m_facebook.comment_group.core import process_group_cycle_m
+                result = process_group_cycle_m(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
+            else:
+                result = process_group_cycle(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
             
             if result == "LOGGED_OUT":
                 print(f"[{uid}]  Phát hiện tài khoản bị đăng xuất khi chuẩn bị comment! Thử đăng nhập lại...")
@@ -608,8 +619,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 found_and_commented = False
                 break # Thoát khỏi retry_group_count loop
                 
-            if result in ("PRIVATE_GROUP", "MEMBERSHIP_MODAL", "NOT_JOINED"):
-                print(f"[{uid}]  Lý do chính đáng (Nhóm kín / Yêu cầu câu hỏi). Lấy group khác mà KHÔNG bị tính là lỗi...")
+            if result in ("PRIVATE_GROUP", "MEMBERSHIP_MODAL", "NOT_JOINED", "SKIP_IMAGE"):
+                print(f"[{uid}]  Bỏ qua group này và lấy group khác mà KHÔNG bị tính là lỗi...")
                 continue
             
             if result is True:

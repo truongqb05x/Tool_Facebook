@@ -50,24 +50,44 @@
                         <Button Content="⚙ Cài đặt" Command="{Binding OpenActionConfigCommand}" CommandParameter="After" Padding="5,2" Background="#f8f9fa" BorderBrush="#ccc" Cursor="Hand"/>
                     </StackPanel>
 
-                    <!-- Nút mở Cài đặt nâng cao -->
-                    <Button Click="BtnAdvancedSettings_Click" HorizontalAlignment="Left" Background="#f8f9fa" BorderBrush="#ccc" Foreground="#333" FontWeight="SemiBold" FontSize="13" Padding="15,6" Cursor="Hand" BorderThickness="1">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#e2e6ea"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="⚙ Cài đặt nâng cao" VerticalAlignment="Center"/>
+                    <!-- Nút mở Cài đặt nâng cao & Giao diện Facebook -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Nút mở Cài đặt nâng cao -->
+                        <Button Grid.Column="0" Click="BtnAdvancedSettings_Click" HorizontalAlignment="Left" Background="#f8f9fa" BorderBrush="#ccc" Foreground="#333" FontWeight="SemiBold" FontSize="13" Padding="15,6" Cursor="Hand" BorderThickness="1">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#e2e6ea"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⚙ Cài đặt nâng cao" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Giao diện Facebook (Demo UI) -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock Text="Giao diện Facebook" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                <TextBlock Text="Web / Mobile" FontSize="11" Foreground="#888" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="chkWwwFb" Content="www" IsChecked="{Binding IsWwwFacebook}" VerticalAlignment="Center" Margin="0,0,10,0" Cursor="Hand" Click="ChkWwwFb_Click"/>
+                                <CheckBox x:Name="chkMobileFb" Content="m" IsChecked="{Binding IsMobileFacebook}" VerticalAlignment="Center" Cursor="Hand" Click="ChkMobileFb_Click"/>
+                            </StackPanel>
                         </StackPanel>
-                    </Button>
+                    </Grid>
                 </StackPanel>
 
                 <!-- Nội dung chính -->
