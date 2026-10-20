@@ -253,7 +253,8 @@ namespace FPlusClone.ViewModels
                 new TabViewModel { Header = "Spam Keyword" },
                 new TabViewModel { Header = "Comment Page" },
                 new TabViewModel { Header = "Change Info" },
-                new TabViewModel { Header = "Comment TTC" }
+                new TabViewModel { Header = "Comment TTC" },
+                new TabViewModel { Header = "Like Post" }
             };
 
             Statuses = new ObservableCollection<string> { "All Status", "Live", "Confirm Email", "Checkpoint" };

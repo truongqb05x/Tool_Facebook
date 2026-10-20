@@ -119,24 +119,6 @@
                                 </Border>
                             </StackPanel>
                         </Grid>
-
-                        <!-- Tạm dừng khi gặp checkpoint -->
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="Tạm dừng khi gặp checkpoint" FontSize="12" FontWeight="SemiBold"/>
-                                <TextBlock Text="Dừng tool khi số nick die đạt giới hạn" FontSize="11" Foreground="#888"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <CheckBox IsChecked="{Binding IsStopOnCheckpoint}" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <Border BorderBrush="#dadce0" BorderThickness="1" Background="#fafbfc" Width="50">
-                                    <TextBox Text="{Binding StopOnCheckpointCount}" IsEnabled="{Binding IsStopOnCheckpoint}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center" Background="Transparent"/>
-                                </Border>
-                            </StackPanel>
-                        </Grid>
                     </StackPanel>
 
                     <!-- Start/Stop & Logs (Bên phải của cột phải, giống hệt TabSpamGroupView) -->

@@ -291,7 +291,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         
         custom_profile_dir = task_config.get("ProfilePath") if task_config else None
 
-        for login_attempt in range(2):
+        # Khởi tạo profile và đăng nhập 1 lần duy nhất (không thử lại, không xóa profile)
+        for _ in range(1):
             profile_path = get_profile_path(uid, custom_profile_dir)
             if os.path.exists(profile_path):
                 if execution_mode == 2:
@@ -511,52 +512,20 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         except Exception as e_upd:
                             print(f"[{uid}]  Lỗi khi cập nhật cookie: {e_upd}")
                     else:
-                        print(f"[{uid}]  Đã login nhưng vẫn không xác minh được UID (URL: {safe_url(driver)}). Đang xóa profile để thử lại ngay bây giờ...")
-                        try:
-                            cleanup_seleniumwire(driver)
-                            driver.quit()
-                            time.sleep(2)
-                            import shutil
-                            if os.path.exists(profile_path):
-                                shutil.rmtree(profile_path)
-                        except Exception as e_del:
-                            print(f"[{uid}]  Lỗi khi xóa profile: {e_del}")
-                        if login_attempt == 0: continue
-                        print(f"[{uid}]  Đã thử lại nhưng vẫn thất bại. Đang xóa tài khoản...")
-                        try:
-                            from utils.bot_telegram import send_telegram_message
-                            msg = f"🚨 <b>THÔNG BÁO TÀI KHOẢN DIE (LỖI LOGIN)</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>"
-                            send_telegram_message(msg)
-                        except:
-                            pass
-                        is_dead = True
-                        if execution_mode != 6: return False
+                        print(f"[{uid}]  Đã login nhưng không xác minh được UID (URL: {safe_url(driver)}).")
+                        print(f"[{uid}] UI_LOGIN_FAILED")
+                        return False
                 else:
-                    print(f"[{uid}]  Login bằng credentials thất bại. Đang xóa profile để thử lại ngay bây giờ...")
-                    try:
-                        cleanup_seleniumwire(driver)
-                        driver.quit()
-                        time.sleep(2)
-                        import shutil
-                        if os.path.exists(profile_path):
-                            shutil.rmtree(profile_path)
-                    except Exception as e_del:
-                        print(f"[{uid}]  Lỗi khi xóa profile: {e_del}")
-                    if login_attempt == 0: continue
-                    print(f"[{uid}]  Đã thử lại nhưng vẫn thất bại. Đang xóa tài khoản...")
+                    print(f"[{uid}]  Login bằng credentials thất bại.")
                     #print(f"[{uid}] UI_STATUS|Die")
                     print(f"[{uid}] UI_LOGIN_FAILED")
-                    try:
-                        from utils.bot_telegram import send_telegram_message
-                        msg = f"🚨 <b>THÔNG BÁO TÀI KHOẢN DIE (LỖI LOGIN)</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>"
-                        send_telegram_message(msg)
-                    except:
-                        pass
-                    is_dead = True
-                    if execution_mode != 6: return False
+                    return False
             
             if login_verified:
                 break
+
+        if not login_verified and execution_mode != 6:
+            return False
 
         # Call the dispatcher
         res = dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, keyword_list, group_join_list, out_group_mode, out_group_list, page_list, page_comment_mode, delete_page_after_comment, ttc_jobs, ttc_comment_mode, cycle_count, task_config, parts, win_pos, proxy_config, user_agent)

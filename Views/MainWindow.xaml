@@ -687,6 +687,11 @@
                                         <Setter.Value><tabs:TabCommentTTCView/></Setter.Value>
                                     </Setter>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Like Post">
+                                    <Setter Property="Content">
+                                        <Setter.Value><tabs:TabLikePostView/></Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ContentControl.Style>

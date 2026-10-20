@@ -51,7 +51,6 @@ def update_account_language(uid_or_username, lang_str):
             if modified:
                 with open(accounts_path, 'w', encoding='utf-8') as fw:
                     json.dump(app_data, fw, ensure_ascii=False, indent=2)
-                print(f"[{uid_or_username}] Đã cập nhật ngôn ngữ '{lang_str}' vào accounts.json.")
         except Exception as e:
             print(f"[{uid_or_username}] Lỗi khi cập nhật ngôn ngữ vào accounts.json: {e}")
 
@@ -63,6 +62,11 @@ def check_and_change_language_to_vi(driver, username):
       + Đổi thành công: cập nhật ngôn ngữ vừa đổi là 'vie'.
       + Đổi thất bại: cập nhật ngôn ngữ trước đó ('us' hoặc '-').
     """
+    if not driver:
+        return True
+    if getattr(driver, "_lang_checked", False):
+        return True
+    setattr(driver, "_lang_checked", True)
     
     def do_click(xpath, fallback_texts=None):
         end_time = time.time() + 30
@@ -119,12 +123,11 @@ def check_and_change_language_to_vi(driver, username):
             lang_code = (current_lang or "").strip().lower()
             
             if lang_code.startswith("vi"):
-                print(f"[{username}] Ngôn ngữ hiện tại đã là Tiếng Việt.")
+                #Ngôn ngữ hiện tại đã là Tiếng Việt.
                 update_account_language(username, "vie")
                 return True
             else:
                 initial_lang = "us" if lang_code.startswith("en") else "-"
-                print(f"[{username}] Ngôn ngữ hiện tại ({current_lang or 'không rõ'}) chưa phải Tiếng Việt (bao gồm cả US). Bắt đầu đổi sang Tiếng Việt...")
                 wait_time = random.uniform(10, 30)
                 time.sleep(wait_time)
                 
@@ -148,17 +151,15 @@ def check_and_change_language_to_vi(driver, username):
                         WebDriverWait(driver, 30).until(
                             lambda d: (d.execute_script("return document.documentElement.lang;") or "").strip().lower().startswith("vi")
                         )
-                        print(f"[{username}] Đổi ngôn ngữ thành công!")
+                        # Đổi ngôn ngữ thành công!
                         update_account_language(username, "vie")
                         return True
                     except Exception:
                         final_lang = driver.execute_script("return document.documentElement.lang;")
                         if final_lang and final_lang.strip().lower().startswith("vi"):
-                            print(f"[{username}] Đổi ngôn ngữ thành công!")
                             update_account_language(username, "vie")
                             return True
                         else:
-                            print(f"[{username}] ⚠️ Hết 30s chờ nhưng ngôn ngữ vẫn là {final_lang}.")
                             raise Exception("Không thể xác nhận ngôn ngữ đổi thành công.")
                             
                 except Exception as inner_e:

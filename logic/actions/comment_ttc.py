@@ -37,7 +37,6 @@ from actions.feed_actions import warm_up_account
 from actions.utils.read_notifications import read_one_random_notification
 from actions.utils.chat_two_ways import run_two_way_chat
 from actions.utils.login import login_with_credentials, verify_and_relogin
-from actions.utils.change_language_vie import check_and_change_language_to_vi
 from actions.TTC.get_job import fetch_ttc_jobs
 
 # Global state cho nhiệm vụ TTC
@@ -308,11 +307,6 @@ def run_single_account_ttc(account_line, slot_index, task_config, cycle_count=1)
             print(f"[{uid}] ❌ Đăng nhập thất bại!")
             print(f"[{uid}] UI_STATUS|Die")
             return False
-
-        try:
-            check_and_change_language_to_vi(driver, uid)
-        except Exception:
-            pass
 
         print(f"[{uid}] ✅ Đăng nhập thành công!")
         print(f"[{uid}] UI_STATUS|Live")

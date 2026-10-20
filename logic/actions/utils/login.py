@@ -19,20 +19,82 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
         """, el)
 
     try:
-        # 1. Kiểm tra nếu có nút "Dùng trang cá nhân khác" thì nhấn trước
-        switch_selectors = [
-            (By.XPATH, "//div[@aria-label='Dùng trang cá nhân khác' or @aria-label='Use another profile']"),
-            (By.XPATH, "//span[contains(text(), 'Dùng trang cá nhân khác') or contains(text(), 'Use another account')]")
-        ]
-        switch_btn = None
-        for by, val in switch_selectors:
+        # Hàm hỗ trợ tìm nút chuyển/dùng tài khoản khác
+        def try_find_switch_btn():
+            switch_selectors = [
+                (By.XPATH, "//div[@aria-label='Dùng trang cá nhân khác' or @aria-label='Use another profile' or @aria-label='Đăng nhập bằng tài khoản khác' or @aria-label='Log Into Another Account']"),
+                (By.XPATH, "//*[contains(text(), 'Dùng trang cá nhân khác') or contains(text(), 'Use another account') or contains(text(), 'Đăng nhập bằng tài khoản khác') or contains(text(), 'Log Into Another Account') or contains(text(), 'Tiếp tục với tài khoản khác') or contains(text(), 'Dùng tài khoản khác')]"),
+                (By.XPATH, "//a[contains(@href, '/login') and (contains(text(), 'tài khoản khác') or contains(text(), 'another account'))]")
+            ]
+            for by, val in switch_selectors:
+                try:
+                    btns = driver.find_elements(by, val)
+                    for b in btns:
+                        if b.is_displayed():
+                            return b
+                except Exception:
+                    continue
+            return None
+
+        # Hàm hỗ trợ cuộn chân trang đổi sang Tiếng Việt (hoặc English)
+        def try_change_footer_language():
             try:
-                switch_btn = driver.find_element(by, val)
-                if switch_btn and switch_btn.is_displayed():
-                    driver.execute_script("arguments[0].click();", switch_btn)
+                print(f"[{username}] Không thấy ô nhập email/nút đổi tài khoản. Cuộn chân trang để chọn Tiếng Việt / English...")
+                driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
+                time.sleep(1.5)
+
+                target_lang_btn = None
+                # 1. Ưu tiên tìm nút Tiếng Việt
+                vi_links = driver.find_elements(By.XPATH, "//a[normalize-space()='Tiếng Việt' or contains(text(), 'Tiếng Việt')]")
+                for a in vi_links:
+                    if a.is_displayed():
+                        target_lang_btn = a
+                        print(f"[{username}] Tìm thấy nút 'Tiếng Việt' ở chân trang, đang click...")
+                        break
+
+                # 2. Nếu không có Tiếng Việt -> tìm English
+                if not target_lang_btn:
+                    en_links = driver.find_elements(By.XPATH, "//a[contains(text(), 'English') or normalize-space()='English (UK)' or normalize-space()='English (US)']")
+                    for a in en_links:
+                        if a.is_displayed():
+                            target_lang_btn = a
+                            print(f"[{username}] Tìm thấy nút 'English' ở chân trang, đang click...")
+                            break
+
+                if target_lang_btn:
+                    driver.execute_script("arguments[0].scrollIntoView({behavior:'smooth', block:'center'});", target_lang_btn)
+                    time.sleep(1)
+                    _js_click(target_lang_btn)
+                    time.sleep(4)
+                    driver.execute_script("window.scrollTo(0, 0);")
+                    time.sleep(1)
+                    return True
+            except Exception as e_footer:
+                print(f"[{username}] Lỗi khi đổi ngôn ngữ chân trang: {e_footer}")
+            return False
+
+        # 1. Kiểm tra nếu có nút "Dùng trang cá nhân khác" / "Đăng nhập bằng tài khoản khác"
+        switch_btn = try_find_switch_btn()
+        if switch_btn:
+            _js_click(switch_btn)
+            time.sleep(3)
+
+        # Kiểm tra nhanh xem ô nhập email đã hiển thị hay chưa
+        email_ready = False
+        try:
+            els = driver.find_elements(By.NAME, "email")
+            email_ready = any(e.is_displayed() for e in els)
+        except Exception:
+            pass
+
+        # Nếu không có nút đổi tài khoản và ô nhập email chưa xuất hiện -> cuộn chân trang bấm Tiếng Việt / English rồi thử lại
+        if not switch_btn and not email_ready:
+            if try_change_footer_language():
+                # Sau khi đổi ngôn ngữ, thử tìm lại nút chuyển tài khoản
+                switch_btn_retry = try_find_switch_btn()
+                if switch_btn_retry:
+                    _js_click(switch_btn_retry)
                     time.sleep(3)
-                    break
-            except: continue
 
         # 2. Chờ input email
         email_input = wait_for_element_with_retry(driver, By.NAME, "email", timeout=15, description="Email input")
@@ -246,24 +308,42 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
             if is_checkpoint:
                 break  # Checkpoint cứng — không tự giải quyết được
 
-            if not is_login and not is_two_step and not is_checkpoint:
-                # Đợi thêm 3s để đảm bảo không tự redirect về 2FA/checkpoint
+            is_auth_platform = "auth_platform" in url
+            if is_auth_platform:
+                time.sleep(2)
+                url = driver.current_url.lower()
+                if "auth_platform" in url:
+                    break
+
+            if not is_login and not is_two_step and not is_checkpoint and not is_auth_platform:
+                # Đợi thêm 3s để đảm bảo không tự redirect về 2FA/checkpoint/auth_platform
                 time.sleep(3)
                 elapsed += 3
                 url = driver.current_url.lower()
-                is_login      = "login"    in url
-                is_two_step   = "two_step" in url or "two_factor" in url
-                is_checkpoint = check_checkpoint(driver)
+                is_login         = "login"         in url
+                is_two_step      = "two_step"      in url or "two_factor" in url
+                is_checkpoint    = check_checkpoint(driver)
+                is_auth_platform = "auth_platform" in url
 
-                if is_checkpoint:
+                if is_checkpoint or is_auth_platform:
                     break
 
-                if not is_login and not is_two_step and not is_checkpoint:
+                if not is_login and not is_two_step and not is_checkpoint and not is_auth_platform:
                     success = True
                     print(f"[{username}] ✅ Login thành công.")
                     break
 
-        # 6. Sau khi success → check modal "Nhớ mật khẩu" + về trang chủ + đổi ngôn ngữ
+        # 6. Kiểm tra URL dạng auth_platform sau quá trình chờ
+        final_check_url = (driver.current_url or "").lower()
+        if "auth_platform" in final_check_url:
+            print(f"[{username}] ⚠️ URL chuyển đến auth_platform ({driver.current_url}). Đăng nhập thất bại.")
+            # =========================================================================
+            # TODO: TÍCH HỢP LOGIC XỬ LÝ AUTH_PLATFORM TẠI ĐÂY
+            # (Ví dụ: xác thực tài khoản, phê duyệt thiết bị, luồng bảo mật mới...)
+            # =========================================================================
+            return False
+
+        # 7. Sau khi success → check modal "Nhớ mật khẩu" + về trang chủ + đổi ngôn ngữ
         if success:
             time.sleep(random.uniform(3.0, 5.0))
 
@@ -370,12 +450,6 @@ def verify_and_relogin(driver, uid, cfg):
                     print(f"[{uid}] Đã cập nhật cookie thành công!")
         except Exception as e:
             print(f"[{uid}] Lỗi khi lấy hoặc lưu cookie: {e}")
-
-        # Kiểm tra ngôn ngữ và cập nhật / đổi sang tiếng Việt nếu cần
-        try:
-            check_and_change_language_to_vi(driver, uid)
-        except Exception as e:
-            print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
 
         return True
 
