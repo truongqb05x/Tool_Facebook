@@ -47,6 +47,10 @@ def run_cli():
                 try:
                     with open(task_config_path, "r", encoding="utf-8") as f:
                         task_config = json.load(f)
+                        if "DisableImageLoad" in task_config:
+                            config.DISABLE_IMAGE_LOAD = bool(task_config.get("DisableImageLoad"))
+                        elif "disableImageLoad" in task_config:
+                            config.DISABLE_IMAGE_LOAD = bool(task_config.get("disableImageLoad"))
                 except Exception: pass
 
     cookies_data = task_config.get("SelectedAccountsInfo", []) if task_config else []

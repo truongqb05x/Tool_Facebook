@@ -662,6 +662,10 @@ if __name__ == "__main__":
         try:
             with open(config_file, "r", encoding="utf-8") as f:
                 cfg_data = json.load(f)
+            if "DisableImageLoad" in cfg_data:
+                config.DISABLE_IMAGE_LOAD = bool(cfg_data.get("DisableImageLoad"))
+            elif "disableImageLoad" in cfg_data:
+                config.DISABLE_IMAGE_LOAD = bool(cfg_data.get("disableImageLoad"))
             run_post_groups(cfg_data)
         except Exception as err:
             print(f"❌ Lỗi khi đọc file config '{config_file}': {err}")

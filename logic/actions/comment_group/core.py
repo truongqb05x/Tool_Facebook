@@ -8,7 +8,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-
+from datetime import datetime
 from utils.file_utils import read_file
 from utils.waiter import wait_for_element_with_retry
 from utils.locks import FILE_LOCK
@@ -98,7 +98,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
         
         current_url = driver.current_url
         if f"facebook.com/{g_id}" in current_url and "/groups/" not in current_url:
-            #print(f"[{uid}]  Nhóm {g_id} bị chặn hoặc không khả dụng (URL: {current_url}). Bỏ qua ID này.")
+            # Nhóm bị chặn hoặc không khả dụng
             return False
 
         # Kiểm tra xem có phải nhóm riêng tư hoặc đang chờ duyệt
@@ -125,7 +125,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             pass
             
         if is_private:
-            #print(f"[{uid}] 🔒 Nhóm {g_id} là nhóm riêng tư hoặc yêu cầu đang chờ duyệt. Bỏ qua comment.")
+            # Nhóm là nhóm riêng tư hoặc yêu cầu đang chờ duyệt.
             return "PRIVATE_GROUP"
 
         # Đợi modal (nếu có) xuất hiện, thử nhiều lần trong 8 giây
@@ -203,15 +203,12 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 comment_box_found = False
                 is_permalink_fallback = False
                 
-                import re
                 # Hàm kiểm tra thời gian
                 def is_valid_time(pt):
                     if pt == "Không xác định":
                         return False
                         
                     pt_lower = pt.lower()
-                    import re
-                    from datetime import datetime
                     pt_clean = re.sub(r'[\u200B-\u200D\uFEFF\u034F]', '', pt_lower)
                     
                     # Cho phép nếu lấy được tooltip chứa ngày hôm nay (dù có chữ "tháng", "ngày", "month", "day")
@@ -358,7 +355,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             
                             # Nội dung comment đã được xác định từ matched_custom
                             target_edit_content = comment_text_content
-                            if is_edit_comment == "yes":
+                            if is_edit_comment == "yes" and not is_image_comment:
                                 with FILE_LOCK:
                                     stt_lines = read_file("resources/stt.txt")
                                 base_content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
@@ -375,7 +372,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 is_permalink_fallback = True
                                 break
                             
-                            if is_image_comment and is_edit_comment != "yes":
+                            if is_image_comment:
                                 # === CHẾ ĐỘ COMMENT ẢNH (đường dẫn ảnh cụ thể) ===
                                 driver.execute_script("arguments[0].click(); arguments[0].focus();", comment_input)
                                 time.sleep(2)
@@ -388,6 +385,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 # Sử dụng đường dẫn ảnh cụ thể
                                 chosen_image = comment_image_path
                                 if not chosen_image or not os.path.exists(chosen_image):
+                                    print(f"[{uid}] ❌ Không tìm thấy file ảnh hợp lệ: '{chosen_image}'. Bỏ qua bài viết.")
                                     return False
                                 chosen_image = os.path.abspath(chosen_image)
 
@@ -437,6 +435,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                         ActionChains(driver).send_keys(Keys.ENTER).perform()
                                     time.sleep(15)
                                 else:
+                                    print(f"[{uid}] ❌ Không tìm thấy nút tải ảnh (file input) của comment. Bỏ qua bài viết.")
                                     return False
                             else:
                                 driver.execute_script("arguments[0].click(); arguments[0].focus();", comment_input)
@@ -473,7 +472,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             if _status in ("BLOCK_MODAL_DETECTED", "BLOCK_EDIT_DETECTED", "MEMBERSHIP_MODAL"):
                                 is_success = False
                             
-                            if is_edit_comment == "yes" and is_success:
+                            if is_edit_comment == "yes" and not is_image_comment and is_success:
                                 try:
                                     # check_comment_status_after_post đã tự động click nút Chỉnh sửa nếu có cài đặt
                                     box = driver.switch_to.active_element
@@ -584,7 +583,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             except:
                 pass
 
-            if is_image_comment and is_edit_comment != "yes":
+            if is_image_comment:
                 # === CHẾ ĐỘ COMMENT ẢNH (permalink fallback) ===
                 if content:
                     driver.execute_script("arguments[0].focus();", comment_input)
@@ -595,6 +594,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 # Sử dụng đường dẫn ảnh cụ thể từ config
                 chosen_image = comment_image_path
                 if not chosen_image or not os.path.exists(chosen_image):
+                    print(f"[{uid}] ❌ Không tìm thấy file ảnh hợp lệ: '{chosen_image}'. Bỏ qua link bài viết.")
                     return False
                 chosen_image = os.path.abspath(chosen_image)
 
@@ -630,6 +630,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                         pass
 
                 if not file_input:
+                    print(f"[{uid}] ❌ Không tìm thấy nút tải ảnh (file input) ở link bài viết. Bỏ qua.")
                     return False
 
                 file_input.send_keys(chosen_image)
@@ -677,7 +678,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             # =================================================================
 
             # ================= START EDIT & RE-COMMENT =================
-            if is_edit_comment == "yes":
+            if is_edit_comment == "yes" and not is_image_comment:
                 try:
                     
                     # Xóa cũ, nhập mới qua active_element

@@ -37,7 +37,6 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
         # 2. Chờ input email
         email_input = wait_for_element_with_retry(driver, By.NAME, "email", timeout=15, description="Email input")
         if not email_input:
-            print(f"[{username}] ❌ Login thất bại.")
             return False
 
         email_input.clear()
@@ -336,121 +335,135 @@ def verify_and_relogin(driver, uid, cfg):
         if "login" not in curr_url and "checkpoint" not in curr_url:
             is_logged_in = True
             
-    if not is_logged_in:
-        print(f"[{uid}] Phát hiện mất phiên đăng nhập, tiến hành login lại...")
-        acc_infos = cfg.get("SelectedAccountsInfo", []) or cfg.get("Accounts", [])
-        password = ""
-        fa2 = ""
-        cookie_str = ""
-        for line in acc_infos:
-            parts = line.split("|")
-            if len(parts) > 0 and parts[0] == uid:
-                if len(parts) > 1: password = parts[1]
-                if len(parts) > 2:
-                    for p in parts[2:]:
-                        p = p.strip()
-                        if "c_user=" in p or "sb=" in p or "datr=" in p or ";" in p:
-                            cookie_str = p
-                        elif p.isalnum() and len(p) >= 10:
-                            fa2 = p
-                break
-        
-        login_method = 0
-        try:
-            curr = os.getcwd()
-            for _ in range(4):
-                candidate = os.path.join(curr, "settings.json")
-                if os.path.exists(candidate):
-                    with open(candidate, "r", encoding="utf-8") as f:
-                        settings_data = json.load(f)
-                        login_method = settings_data.get("loginMethod", 0)
-                    break
-                curr = os.path.dirname(curr)
-        except Exception:
-            pass
-
-        res = False
-        if login_method == 1 or login_method == 2:
-            if cookie_str:
-                print(f"[{uid}] Đăng nhập lại bằng Cookie...")
-                driver.delete_all_cookies()
-                expiry_time = int(time.time()) + (365 * 24 * 3600)
-                for c in cookie_str.split(";"):
-                    c = c.strip()
-                    if not c: continue
-                    if "=" in c:
-                        k, v = c.split("=", 1)
-                        k = k.strip()
-                        v = v.strip()
-                        if k.lower() != "useragent":
-                            try:
-                                driver.add_cookie({
-                                    "name": k,
-                                    "value": v,
-                                    "domain": ".facebook.com",
-                                    "path": "/",
-                                    "expiry": expiry_time
-                                })
-                            except Exception: pass
-                driver.refresh()
-                time.sleep(5)
-                curr_url_after = driver.current_url or ""
-                cookies_after = driver.get_cookies()
-                if any(c['name'] == 'c_user' for c in cookies_after) and "login" not in curr_url_after and "checkpoint" not in curr_url_after:
-                    res = True
-                
-                if not res:
-                    print(f"[{uid}] Login Cookie thất bại.")
-                    if login_method == 2:
-                        print(f"[{uid}] Chuyển sang Username/Password (Chế độ Tự động)...")
-                        res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
-            else:
-                if login_method == 1:
-                    print(f"[{uid}] Đã chọn Login Cookie nhưng không tìm thấy cookie cho tài khoản này.")
-                elif login_method == 2:
-                    print(f"[{uid}] Không có cookie, chuyển sang Username/Password (Chế độ Tự động)...")
-                    res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
-        else:
-            print(f"[{uid}] Đăng nhập lại bằng Username/Password...")
-            res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
-
-        if not res or res in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
-            print(f"[{uid}] Đăng nhập lại thất bại, bỏ qua task này.")
-            
-
-            msg = (
-                f"🚨 <b>THÔNG BÁO TÀI KHOẢN DIE</b> 🚨\n\n"
-                f"👤 <b>UID:</b> <code>{uid}</code>"
-            )
-            try:
-                from utils.bot_telegram import send_telegram_message
-                send_telegram_message(msg)
-            except Exception as e:
-                print(f"[{uid}] Không thể gửi thông báo Telegram: {e}")
-
-            return False
-        print(f"[{uid}] Đăng nhập lại thành công!")
-        
+    if is_logged_in:
+        # Trường hợp ĐÃ LOGIN TỪ TRƯỚC: lấy và cập nhật cookie nếu có bật tùy chọn GetCookieOnLogin
         try:
             get_cookie = False
-            curr = os.getcwd()
-            for _ in range(4):
-                candidate = os.path.join(curr, "settings.json")
-                if os.path.exists(candidate):
-                    with open(candidate, "r", encoding="utf-8") as f:
-                        settings_data = json.load(f)
-                        get_cookie = settings_data.get("getCookieOnLogin", False)
-                    break
-                curr = os.path.dirname(curr)
-            
+            if cfg:
+                get_cookie = cfg.get("getCookieOnLogin", cfg.get("GetCookieOnLogin", False))
+
+            if not get_cookie:
+                candidate_paths = [
+                    "settings.json",
+                    os.path.join(os.getcwd(), "settings.json"),
+                    os.path.join(os.path.dirname(os.getcwd()), "settings.json"),
+                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.json"),
+                    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "settings.json"),
+                ]
+                for p in candidate_paths:
+                    if os.path.exists(p):
+                        try:
+                            with open(p, "r", encoding="utf-8") as f:
+                                settings_data = json.load(f)
+                                get_cookie = settings_data.get("getCookieOnLogin", settings_data.get("GetCookieOnLogin", False))
+                            break
+                        except Exception:
+                            pass
+
             if get_cookie:
-                print(f"[{uid}] Đang lấy cookie mới và lưu vào accounts.json...")
-                cookies = driver.get_cookies()
-                cookie_str = "; ".join([f"{c['name']}={c['value']}" for c in cookies])
-                from utils.file_utils import update_account_cookie
-                update_account_cookie(uid, cookie_str)
-                print(f"[{uid}] Đã cập nhật cookie thành công!")
+                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                if 'c_user' in cookie_dict:
+                    cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                    from utils.file_utils import update_account_cookie
+                    print(f"[{uid}] Trình duyệt đã login từ trước. Đang lấy và cập nhật cookie mới vào accounts.json...")
+                    update_account_cookie(uid, cookie_str)
+                    print(f"[{uid}] Đã cập nhật cookie thành công!")
         except Exception as e:
             print(f"[{uid}] Lỗi khi lấy hoặc lưu cookie: {e}")
+
+        return True
+
+    print(f"[{uid}] Phát hiện mất phiên đăng nhập, tiến hành login lại...")
+    acc_infos = cfg.get("SelectedAccountsInfo", []) or cfg.get("Accounts", [])
+    password = ""
+    fa2 = ""
+    cookie_str = ""
+    for line in acc_infos:
+        parts = line.split("|")
+        if len(parts) > 0 and parts[0] == uid:
+            if len(parts) > 1: password = parts[1]
+            if len(parts) > 2:
+                for p in parts[2:]:
+                    p = p.strip()
+                    if "c_user=" in p or "sb=" in p or "datr=" in p or ";" in p:
+                        cookie_str = p
+                    elif p.isalnum() and len(p) >= 10:
+                        fa2 = p
+            break
+    
+    login_method = 0
+    try:
+        curr = os.getcwd()
+        for _ in range(4):
+            candidate = os.path.join(curr, "settings.json")
+            if os.path.exists(candidate):
+                with open(candidate, "r", encoding="utf-8") as f:
+                    settings_data = json.load(f)
+                    login_method = settings_data.get("loginMethod", 0)
+                break
+            curr = os.path.dirname(curr)
+    except Exception:
+        pass
+
+    res = False
+    if login_method == 1 or login_method == 2:
+        if cookie_str:
+            print(f"[{uid}] Đăng nhập lại bằng Cookie...")
+            driver.delete_all_cookies()
+            expiry_time = int(time.time()) + (365 * 24 * 3600)
+            for c in cookie_str.split(";"):
+                c = c.strip()
+                if not c: continue
+                if "=" in c:
+                    k, v = c.split("=", 1)
+                    k = k.strip()
+                    v = v.strip()
+                    if k.lower() != "useragent":
+                        try:
+                            driver.add_cookie({
+                                "name": k,
+                                "value": v,
+                                "domain": ".facebook.com",
+                                "path": "/",
+                                "expiry": expiry_time
+                            })
+                        except Exception: pass
+            driver.refresh()
+            time.sleep(5)
+            curr_url_after = driver.current_url or ""
+            cookies_after = driver.get_cookies()
+            if any(c['name'] == 'c_user' for c in cookies_after) and "login" not in curr_url_after and "checkpoint" not in curr_url_after:
+                res = True
             
+            if not res:
+                print(f"[{uid}] Login Cookie thất bại.")
+                if login_method == 2:
+                    print(f"[{uid}] Chuyển sang Username/Password (Chế độ Tự động)...")
+                    res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
+        else:
+            if login_method == 1:
+                print(f"[{uid}] Đã chọn Login Cookie nhưng không tìm thấy cookie cho tài khoản này.")
+            elif login_method == 2:
+                print(f"[{uid}] Không có cookie, chuyển sang Username/Password (Chế độ Tự động)...")
+                res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
+    else:
+        print(f"[{uid}] Đăng nhập lại bằng Username/Password...")
+        res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
+
+    if not res or res in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
+        print(f"[{uid}] Đăng nhập lại thất bại, bỏ qua task này.")
+        
+
+        msg = (
+            f"🚨 <b>THÔNG BÁO TÀI KHOẢN DIE</b> 🚨\n\n"
+            f"👤 <b>UID:</b> <code>{uid}</code>"
+        )
+        try:
+            from utils.bot_telegram import send_telegram_message
+            send_telegram_message(msg)
+        except Exception as e:
+            print(f"[{uid}] Không thể gửi thông báo Telegram: {e}")
+
+        return False
+    print(f"[{uid}] Đăng nhập lại thành công!")
     return True

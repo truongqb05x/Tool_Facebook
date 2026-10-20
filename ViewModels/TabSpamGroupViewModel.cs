@@ -200,7 +200,7 @@ namespace FPlusClone.ViewModels
             });
         }
 
-        private void SaveUIConfig()
+        public void SaveUIConfig()
         {
             var config = new System.Collections.Generic.Dictionary<string, object>
             {
@@ -379,6 +379,7 @@ namespace FPlusClone.ViewModels
                 ProxyList = proxyLines,
                 KiotProxyKey = appSettings.KiotProxyKey ?? "",
                 ProfilePath = appSettings.ProfilePath ?? "",
+                DisableImageLoad = appSettings.DisableImageLoad,
 
                 // Reset DCOM
                 IsResetDcom = IsResetDcom,

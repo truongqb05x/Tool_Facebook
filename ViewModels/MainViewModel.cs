@@ -952,6 +952,7 @@ namespace FPlusClone.ViewModels
                     ProxyList = proxyList,
                     KiotProxyKey = settings.KiotProxyKey ?? "",
                     ProfilePath = settings.ProfilePath ?? "",
+                    DisableImageLoad = settings.DisableImageLoad,
                     IsResetDcom = false,
                     ResetDcomAfter = 2
                 };

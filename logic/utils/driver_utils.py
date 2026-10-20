@@ -72,7 +72,46 @@ def get_real_ip():
         return "UNKNOWN"
 
 
-def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, is_mobile=False):
+def is_image_disabled(disable_image_param=None):
+    """
+    Kiểm tra xem có bật tùy chọn 'Tắt tải ảnh' hay không.
+    Ưu tiên:
+    1. Tham số truyền trực tiếp
+    2. config.DISABLE_IMAGE_LOAD (runtime config từ task json)
+    3. File settings.json của Tool (do C# lưu từ SettingsWindow)
+    4. config.LOAD_IMAGES trong config.py (nếu có)
+    """
+    if disable_image_param is not None:
+        return bool(disable_image_param)
+        
+    if hasattr(config, 'DISABLE_IMAGE_LOAD') and config.DISABLE_IMAGE_LOAD is not None:
+        return bool(config.DISABLE_IMAGE_LOAD)
+
+    candidate_paths = [
+        "settings.json",
+        os.path.join("..", "settings.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "settings.json"),
+    ]
+    for p in candidate_paths:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if "disableImageLoad" in data:
+                        return bool(data.get("disableImageLoad"))
+                    if "DisableImageLoad" in data:
+                        return bool(data.get("DisableImageLoad"))
+            except Exception:
+                pass
+
+    if hasattr(config, 'LOAD_IMAGES'):
+        return not bool(config.LOAD_IMAGES)
+
+    return False
+
+
+def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
     chrome_options = Options()
     if user_data_dir:
         chrome_options.add_argument(f"--user-data-dir={user_data_dir}")
@@ -107,12 +146,17 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
         if ua:
             chrome_options.add_argument(f"--user-agent={ua}")
 
-    # Tùy chọn load hình ảnh để tiết kiệm băng thông/tăng tốc
-    load_images = getattr(config, 'LOAD_IMAGES', False)
-    images_val = 1 if load_images else 2 # 1: Allow, 2: Block
+    # Tùy chọn tắt tải hình ảnh để tiết kiệm băng thông/tăng tốc
+    disabled = is_image_disabled(disable_image)
+    if disabled:
+        chrome_options.add_argument("--blink-settings=imagesEnabled=false")
+        images_val = 2 # 2: Block
+    else:
+        images_val = 1 # 1: Allow
     
     prefs = {
         "profile.managed_default_content_settings.images": images_val,
+        "profile.default_content_setting_values.images": images_val,
         "profile.managed_default_content_settings.videos": 2
     }
     chrome_options.add_experimental_option("prefs", prefs)
@@ -142,11 +186,12 @@ def get_service():
             
     return Service(executable_path=_resolved_driver_path)
 
-def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None, is_mobile=False):
+def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
     """
     Tạo driver với proxy, window pos và user_agent cụ thể.
     proxy_config là dict: {"host":..., "port":..., "user":..., "pass":...}
     Nếu is_mobile=True và không truyền user_agent thì tự động lấy từ useragent_mobie.txt.
+    disable_image=True/False (nếu None sẽ tự phát hiện từ config/settings.json).
     """
     
     if proxy_config == "DIRECT" or not proxy_config:
@@ -166,7 +211,7 @@ def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_a
     
     try:
         service = get_service()
-        options = build_chrome_options(user_data_dir, window_pos, user_agent, is_mobile=is_mobile)
+        options = build_chrome_options(user_data_dir, window_pos, user_agent, is_mobile=is_mobile, disable_image=disable_image)
         
         if seleniumwire_options:
             driver = webdriver.Chrome(

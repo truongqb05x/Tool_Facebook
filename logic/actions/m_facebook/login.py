@@ -1,6 +1,7 @@
 import time
 import os
 import random
+import json
 import importlib.util
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -8,7 +9,6 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
 from .doingonnguviet import change_language_to_vietnamese
-
 
 def check_is_logged_in(driver, uid):
     """
@@ -73,7 +73,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
     5. Sau khi đăng nhập thành công, gọi module đổi ngôn ngữ tiếng Việt (doingonnguviet).
     Trả về True nếu đăng nhập thành công, False nếu thất bại.
     """
-    print(f"[Thread-{flow_type}] [{uid}] Đang mở https://m.facebook.com/ ...")
     driver.get("https://m.facebook.com/")
     
     # Tách cookie thành danh sách dict nếu có
@@ -95,7 +94,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                 })
 
     # Đợi trang nạp và kiểm tra xem profile trình duyệt đã đăng nhập sẵn chưa
-    print(f"[Thread-{flow_type}] [{uid}] Kiểm tra trạng thái đăng nhập sẵn có...")
     logged_in = False
     start_check = time.time()
     while time.time() - start_check < 8:
@@ -109,12 +107,41 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
     # Nếu đã có sẵn trạng thái login thì BỎ QUA toàn bộ bước login
     if logged_in:
         print(f"[Thread-{flow_type}] [{uid}] ✅ Trình duyệt đã có sẵn phiên đăng nhập (bỏ qua bước login)!")
+        try:
+            get_cookie = False
+            candidate_paths = [
+                "settings.json",
+                os.path.join(os.getcwd(), "settings.json"),
+                os.path.join(os.path.dirname(os.getcwd()), "settings.json"),
+                os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.json"),
+                os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "settings.json"),
+            ]
+            for p in candidate_paths:
+                if os.path.exists(p):
+                    try:
+                        with open(p, "r", encoding="utf-8") as f:
+                            settings_data = json.load(f)
+                            get_cookie = settings_data.get("getCookieOnLogin", settings_data.get("GetCookieOnLogin", False))
+                        break
+                    except Exception:
+                        pass
+
+            if get_cookie:
+                cookies = driver.get_cookies()
+                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                if 'c_user' in cookie_dict:
+                    cookie_str_new = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                    from utils.file_utils import update_account_cookie
+                    print(f"[Thread-{flow_type}] [{uid}] Trình duyệt đã login từ trước. Đang lấy và cập nhật cookie mới vào accounts.json...")
+                    update_account_cookie(uid, cookie_str_new)
+                    print(f"[Thread-{flow_type}] [{uid}] Đã cập nhật cookie thành công!")
+        except Exception as e:
+            print(f"[Thread-{flow_type}] [{uid}] Lỗi khi lấy hoặc lưu cookie: {e}")
     else:
         print(f"[Thread-{flow_type}] [{uid}] ⚠️ Chưa có phiên đăng nhập. Bắt đầu quy trình login m.facebook...")
         
         # Bước 1: Thử nạp cookie
         if actual_cookies:
-            print(f"[Thread-{flow_type}] [{uid}] Nạp cookie vào trình duyệt...")
             expiry_time = int(time.time()) + (365 * 24 * 3600)
             for c in actual_cookies:
                 try:
@@ -172,7 +199,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                         login_btn.click()
                     except Exception:
                         driver.execute_script("arguments[0].click();", login_btn)
-                    print(f"[Thread-{flow_type}] [{uid}] Đã nhấn nút Đăng nhập. Chờ kết quả...")
                 elif pass_el:
                     pass_el.send_keys(Keys.ENTER)
 
@@ -214,7 +240,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                     if check_is_logged_in(driver, uid):
                         logged_in = True
                         break
-
                 if logged_in:
                     print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập bằng UID và Mật khẩu thành công!")
                 else:
@@ -222,12 +247,10 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
 
     # Khi vào trang chủ thành công (ở cả 3 trường hợp: sẵn có, cookie, hoặc uid/pass)
     if logged_in:
-        print(f"[Thread-{flow_type}] [{uid}] 🚀 Vào trang chủ thành công! Gọi module đổi ngôn ngữ tiếng Việt...")
         try:
             change_language_to_vietnamese(driver, flow_type=flow_type)
         except Exception as e_lang:
             print(f"[Thread-{flow_type}] [{uid}] Lỗi khi đổi ngôn ngữ: {e_lang}")
         return True
     else:
-        print(f"[Thread-{flow_type}] [{uid}] ❌ Không thể vào trang chủ m.facebook do chưa đăng nhập được.")
         return False

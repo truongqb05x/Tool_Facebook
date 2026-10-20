@@ -13,6 +13,22 @@
         
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,20">
             <StackPanel>
+                <!-- Giao diện Facebook (www / m) -->
+                <Grid Margin="0,0,0,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Giao diện Facebook" FontSize="12" FontWeight="SemiBold"/>
+                        <TextBlock Text="Chạy trên Web (www) hoặc Mobile (m)" FontSize="11" Foreground="#888"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton Content="www" IsChecked="{Binding IsWwwFacebook}" GroupName="FbPlatformGroup" Margin="0,0,15,0" Cursor="Hand" VerticalAlignment="Center"/>
+                        <RadioButton Content="m" IsChecked="{Binding IsMobileFacebook}" GroupName="FbPlatformGroup" Cursor="Hand" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+
                 <Grid Margin="0,0,0,15">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

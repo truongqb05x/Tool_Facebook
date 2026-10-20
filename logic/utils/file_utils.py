@@ -50,10 +50,19 @@ def remove_token_from_accounts(accounts_path, uid):
         pass
 
 def update_account_cookie(uid, cookie_str):
-    # accounts.json is usually at the base directory, same level as the exe
-    # Since python scripts run in `Logic`, base directory is `..`
-    accounts_path = os.path.join(os.path.dirname(os.getcwd()), "accounts.json")
-    if not os.path.exists(accounts_path):
+    candidates = [
+        os.path.join(os.getcwd(), "accounts.json"),
+        os.path.join(os.path.dirname(os.getcwd()), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "accounts.json"),
+        "accounts.json"
+    ]
+    accounts_path = None
+    for p in candidates:
+        if os.path.exists(p):
+            accounts_path = p
+            break
+
+    if not accounts_path:
         return
 
     try:

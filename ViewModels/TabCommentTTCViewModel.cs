@@ -281,7 +281,8 @@ namespace FPlusClone.ViewModels
                 UseProxy = appSettings.UseProxy,
                 ProxyMethod = appSettings.ProxyMethod,
                 ProxyList = proxyLines,
-                KiotProxyKey = appSettings.KiotProxyKey ?? ""
+                KiotProxyKey = appSettings.KiotProxyKey ?? "",
+                DisableImageLoad = appSettings.DisableImageLoad
             };
 
             string jsonConfig = JsonSerializer.Serialize(fullConfig, new JsonSerializerOptions { WriteIndented = true });

@@ -26,14 +26,13 @@ def process_group_cycle_m(driver, uid, group_id, is_edit_comment="yes", task_con
             g_id = group_str
 
         group_url = f"https://m.facebook.com/groups/{g_id}/#"
-        print(f"[{uid}][Thread-{flow_type}] 🌐 Đang truy cập nhóm m.facebook: {group_url}")
         driver.get(group_url)
         time.sleep(3.0)
 
         # Kiểm tra xem có bị chuyển hướng về login không
         current_url = driver.current_url.lower()
         if "login" in current_url or "checkpoint" in current_url:
-            print(f"[{uid}][Thread-{flow_type}] ❌ Bị redirect về trang login/checkpoint: {driver.current_url}")
+            #Bị redirect về trang login/checkpoint
             return "LOGGED_OUT"
 
         # Lấy nội dung comment cho group này từ task_config
@@ -47,7 +46,7 @@ def process_group_cycle_m(driver, uid, group_id, is_edit_comment="yes", task_con
                     c_type = str(c_item.get("CommentType", "Text")).strip()
                     img_path = str(c_item.get("ImagePath", "")).strip()
                     if c_type.lower() == "image" or img_path:
-                        print(f"[{uid}][Thread-{flow_type}] ⏩ Bỏ qua nhóm {g_id} vì mang nội dung comment ảnh (m.facebook chỉ chạy text).")
+                        #Bỏ qua nhóm {g_id} vì mang nội dung comment ảnh (m.facebook chỉ chạy text).
                         return "SKIP_IMAGE"
                     c_text = c_item.get("Content", "").strip()
                     if c_text:
@@ -60,7 +59,7 @@ def process_group_cycle_m(driver, uid, group_id, is_edit_comment="yes", task_con
         # Bước 2: Tìm và click bài viết đầu tiên (chỉ lấy bài mới đăng)
         clicked = find_and_click_first_post(driver, flow_type=flow_type)
         if not clicked:
-            print(f"[{uid}][Thread-{flow_type}] ⚠️ Không tìm thấy bài viết mới phù hợp trong nhóm {g_id}")
+           # Không tìm thấy bài viết mới phù hợp trong nhóm
             return False
 
         # Bước 3: Đăng bình luận
@@ -68,11 +67,11 @@ def process_group_cycle_m(driver, uid, group_id, is_edit_comment="yes", task_con
         if res_comment:
             # Đặc điểm trên m.facebook: Bỏ qua logic check phê duyệt (kể cả khi bật config IsCheckApproval)
             if task_config and task_config.get("IsCheckApproval"):
-                print(f"[{uid}][Thread-{flow_type}] ℹ️ [m.facebook] Bỏ qua kiểm tra phê duyệt bình luận theo cấu hình.")
-            return True
+                #Bỏ qua kiểm tra phê duyệt bình luận theo cấu hình.
+                return True
         else:
             return False
 
     except Exception as e:
-        print(f"[{uid}][Thread-{flow_type}] ❌ Lỗi xử lý comment group m.facebook: {e}")
+        #Lỗi xử lý comment group m.facebook
         return False

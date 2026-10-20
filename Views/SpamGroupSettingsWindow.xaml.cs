@@ -11,6 +11,10 @@ namespace FPlusClone.Views
 
         private void Close_Click(object sender, RoutedEventArgs e)
         {
+            if (DataContext is FPlusClone.ViewModels.TabSpamGroupViewModel vm)
+            {
+                vm.SaveUIConfig();
+            }
             this.Close();
         }
     }

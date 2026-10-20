@@ -394,7 +394,7 @@ def find_and_click_first_post(driver, flow_type="0"):
             candidate_post_id = str(res.get("candidate_post_id", "") or "").strip()
 
             if not is_fresh_post_time(post_time):
-                print(f"[Thread-{flow_type}] ⏳ Bỏ qua bài đăng cũ (Thời gian: {post_time}), tiếp tục tìm bài mới hơn...")
+                # Bỏ qua bài đăng cũ
                 try:
                     driver.execute_script("arguments[0].setAttribute('data-scanned', 'true');", target_el)
                 except Exception:
@@ -405,7 +405,7 @@ def find_and_click_first_post(driver, flow_type="0"):
 
             # Kiểm tra nhanh post ID từ thẻ bài viết (nếu trích xuất được)
             if candidate_post_id and candidate_post_id in commented_post_ids:
-                print(f"[Thread-{flow_type}] ⏩ Bỏ qua bài viết ID {candidate_post_id} (đã comment trước đó theo link bài)...")
+                # Bỏ qua bài viết ID đã comment trước đó
                 try:
                     driver.execute_script("arguments[0].setAttribute('data-scanned', 'true');", target_el)
                 except Exception:
@@ -413,10 +413,6 @@ def find_and_click_first_post(driver, flow_type="0"):
                 slow_scroll_down(driver, total_pixels=200, step=40, delay=0.6)
                 time.sleep(1.2)
                 continue
-
-            print(f"[Thread-{flow_type}] 🎯 ĐÃ TÌM THẤY BÀI VIẾT ĐẦU TIÊN (MỚI ĐĂNG)!")
-            print(f"[Thread-{flow_type}] ⏱ Thời gian đăng: {post_time}")
-
             try:
                 driver.execute_script("arguments[0].scrollIntoView({block: 'center', inline: 'center', behavior: 'smooth'});", target_el)
             except Exception:
@@ -429,7 +425,6 @@ def find_and_click_first_post(driver, flow_type="0"):
             except Exception:
                 pass
 
-            print(f"[Thread-{flow_type}] 👆 Đang nhấn vào bài viết đầu tiên...")
             try:
                 driver.execute_script(js_single_click, target_el)
             except Exception:
@@ -440,13 +435,10 @@ def find_and_click_first_post(driver, flow_type="0"):
 
             time.sleep(3.5)
             current_url = driver.current_url
-            print(f"[Thread-{flow_type}] ✅ ĐÃ NHẤN VÀO BÀI VIẾT ĐẦU TIÊN THÀNH CÔNG!")
-            print(f"[Thread-{flow_type}] 🌐 URL hiện tại: {current_url}")
-
             # Kiểm tra ID bài viết sau khi mở trang bài viết
             clicked_post_id = extract_post_id_from_url(current_url) or candidate_post_id
             if clicked_post_id and clicked_post_id in commented_post_ids:
-                print(f"[Thread-{flow_type}] ⚠️ Bài viết ID {clicked_post_id} đã được comment trước đó! Đang quay lại nhóm để tìm bài khác...")
+                # Bài viết đã được comment trước đó!
                 driver.back()
                 time.sleep(3.0)
                 slow_scroll_down(driver, total_pixels=250, step=50, delay=0.6)
@@ -458,7 +450,6 @@ def find_and_click_first_post(driver, flow_type="0"):
         slow_scroll_down(driver, total_pixels=180, step=40, delay=0.6)
         time.sleep(1.2)
 
-    print(f"[Thread-{flow_type}] ⚠️ Không tìm thấy bài viết mới nào (phút/giờ/vừa xong) sau {max_scrolls} lần cuộn.")
     return False
 
 def extract_post_id_from_url(url):

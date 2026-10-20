@@ -416,6 +416,11 @@ def run_comment_ttc(config_file_path=None):
     with open(config_file_path, "r", encoding="utf-8") as f:
         task_config = json.load(f)
 
+    if "DisableImageLoad" in task_config:
+        config.DISABLE_IMAGE_LOAD = bool(task_config.get("DisableImageLoad"))
+    elif "disableImageLoad" in task_config:
+        config.DISABLE_IMAGE_LOAD = bool(task_config.get("disableImageLoad"))
+
     accounts = task_config.get("Accounts", [])
     if not accounts:
         print("❌ Không có tài khoản nào trong cấu hình!")

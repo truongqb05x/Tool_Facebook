@@ -85,10 +85,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         try:
                             # Thử giải mã Base64 (vì account.txt thường encode UA)
                             user_agent = base64.b64decode(v).decode('utf-8')
-                            print(f"[{uid}]  Đã giải mã UA từ file account: {user_agent[:50]}...")
                         except:
                             user_agent = v
-                            print(f"[{uid}]  Sử dụng UA thô từ file account.")
                 else:
                     actual_cookies.append({"name": k, "value": v})
         
@@ -96,7 +94,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             # Khi chọn m: khởi tạo Chrome dùng UA từ file useragent_mobie.txt
             mapping_mobile_ua = load_mobile_ua_mapping()
             user_agent = get_assigned_mobile_ua(uid, mapping_mobile_ua)
-            print(f"[{uid}]  📱 [Chế độ m.facebook] Sử dụng Mobile User-Agent: {user_agent[:60] if user_agent else 'None'}...")
         else:
             # MẶC ĐỊNH CHO TẤT CẢ CÁC TAB KHÁC & WWW: Luôn đảm bảo dùng Desktop UA
             # Nếu UA trong cookie không hợp lệ hoặc chứa chuỗi mobile (iphone/android/mobile), dùng Desktop UA chuẩn
@@ -106,7 +103,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 if not user_agent:
                     from utils.driver_utils import DEFAULT_DESKTOP_UA
                     user_agent = DEFAULT_DESKTOP_UA
-            print(f"[{uid}]  💻 [Chế độ www] Sử dụng Desktop User-Agent: {user_agent[:60] if user_agent else 'None'}...")
         
         # Proxy handling
         proxy_config = None
@@ -127,7 +123,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         acc_index = 0
                     proxy_str = proxy_list[acc_index % len(proxy_list)]
                     proxy_config = parse_proxy_str(proxy_str)
-                    # print(f"[{uid}]  [Settings] Sử dụng proxy tĩnh từ cài đặt: {proxy_str}")
+                    # Sử dụng proxy tĩnh từ cài đặt
             elif proxy_method == 2:  # KiotProxy
                 kiot_key = task_config.get("KiotProxyKey", "")
                 is_reset_dcom = task_config.get("IsResetDcom", False)
@@ -169,12 +165,12 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                     if kiot_proxy_str:
                         proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
                         proxy_str = kiot_proxy_str
-                        # print(f"[{uid}]  [Settings] Sử dụng KiotProxy từ cài đặt: {kiot_proxy_str[:30]}...")
+                        # Sử dụng KiotProxy từ cài đặt
             else:  # proxy_method == 0 hoặc không xác định → không dùng proxy
                 proxy_config = "DIRECT"
                 proxy_str = "DIRECT"
                 proxy_field = ""  # Đặt proxy_field rỗng để bỏ qua fallback phía dưới
-                # print(f"[{uid}]  [Settings] Không sử dụng proxy (Direct connection).")
+                # Không sử dụng proxy
         
         # Chỉ xử lý proxy theo cách cũ nếu chưa được gán từ Settings UI
         if task_config and task_config.get("ProxyMethod", 0) in (0, 1, 2):
@@ -221,7 +217,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                             }
                     else:
                         kiot_proxy_str = cached.get("proxy") if cached else None
-                        print(f"[{uid}]  Dùng chung proxy Kiot đã lấy cho key {assigned_kiot_key[:10]} (Turn {cycle_count})")
+                        # Dùng chung proxy Kiot đã lấy
 
                 if kiot_proxy_str:
                     proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
@@ -280,7 +276,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                                 }
                         else:
                             kiot_proxy_str = cached.get("proxy") if cached else None
-                            print(f"[{uid}]  Dùng chung proxy Kiot đã lấy cho key {assigned_kiot_key[:10]} (Turn {cycle_count})")
+                            # Dùng chung proxy Kiot đã lấy
 
                     if kiot_proxy_str:
                         proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
@@ -292,20 +288,17 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 proxy_str = "Direct"
         
         _proxy_display = ":".join((proxy_str or "Direct").split(":")[:2])
-        print(f"[{uid}] {_proxy_display}")
         
         custom_profile_dir = task_config.get("ProfilePath") if task_config else None
 
         for login_attempt in range(2):
             profile_path = get_profile_path(uid, custom_profile_dir)
-            # print(f"[{uid}]  Profile Path: {profile_path}")
             if os.path.exists(profile_path):
                 if execution_mode == 2:
-                    print(f"[{uid}]  Bỏ qua vì Profile đã tồn tại (Chế độ 2).")
+                    # Bỏ qua vì Profile đã tồn tại (Chế độ 2)
                     return "SKIPPED"
-                # print(f"[{uid}]  Profile đã tồn tại.")
             else:
-                pass # print(f"[{uid}]  Profile chưa tồn tại, đang tạo mới.")
+                pass # Profile chưa tồn tại, đang tạo mới.
             
             driver, wait, _ = create_driver(
                 user_data_dir=profile_path, 
@@ -316,13 +309,14 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             )
             
             if execution_mode == 6:
-                print(f"[{uid}]  [Mode 6] Đang giữ Chrome mở. Đóng cửa sổ để kết thúc.")
+                # Đang giữ Chrome mở. Đóng cửa sổ để kết thúc.
                 try:
                     while True:
                         _ = driver.window_handles
                         time.sleep(2)
                 except Exception:
-                    print(f"[{uid}]  [Mode 6] Trình duyệt đã đóng.")
+                    # Trình duyệt đã đóng.
+                    pass
                 return True
             
             # --- KIỂM TRA CHẾ ĐỘ M.FACEBOOK (CHO MODE 1 SPAM GROUP & MODE 5 THAM GIA NHÓM) ---
@@ -340,19 +334,17 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         flow_type=str(thread_index)
                     )
                     if not login_ok:
-                        print(f"[{uid}] ❌ Đăng nhập m.facebook không thành công.")
+                        # Đăng nhập m.facebook không thành công.
                         is_dead = True
                         return False
                     login_verified = True
                     break
                 except Exception as e_mlogin:
-                    print(f"[{uid}] ❌ Lỗi xử lý đăng nhập m.facebook: {e_mlogin}")
                     is_dead = True
                     return False
 
             # --- SMART LOGIN LOGIC ---
             driver.get("https://www.facebook.com/")
-            # print(f"[{uid}]  Đang kiểm tra trạng thái login tại: {driver.current_url}")
             time.sleep(5) # Chờ redirect
             
             current_cookies = driver.get_cookies()
@@ -376,15 +368,17 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                                 driver.find_elements(By.XPATH, "//*[text()='Đăng nhập' or text()='Log In']")
                     
                     if login_els:
-                        print(f"[{uid}]  Tìm thấy nút Login dù đã có cookie. Có thể session đã die.")
+                        # Tìm thấy nút Login dù đã có cookie. Có thể session đã die.
+                        pass
                     else:
                         is_logged_in = True
                 except Exception as e:
-                    print(f"[{uid}]  Lỗi khi quét nút login: {e}")
+                    # Lỗi khi quét nút login
                     pass
             
             if is_logged_in:
-                pass # Session cũ vẫn còn hiệu lực
+                # Session cũ vẫn còn hiệu lực
+                pass
             else:
                 login_method = 0
                 try:
@@ -414,8 +408,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                             pass
                     driver.refresh()
                     time.sleep(8)
-                else:
-                    print(f"[{uid}] Cài đặt LoginMethod là Username/Pass, bỏ qua nạp Cookie.")
     
             # Check status sau khi nạp (hoặc dùng session cũ)
             current_url = safe_url(driver)
@@ -471,7 +463,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                     time.sleep(5)
                     if verify_uid(driver, uid):
                         login_verified = True
-                        print(f"[{uid}]  Login và xác minh UID thành công.")
                         try:
                             new_cookies = driver.get_cookies()
                             
@@ -532,8 +523,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                             print(f"[{uid}]  Lỗi khi xóa profile: {e_del}")
                         if login_attempt == 0: continue
                         print(f"[{uid}]  Đã thử lại nhưng vẫn thất bại. Đang xóa tài khoản...")
-                        #print(f"[{uid}] UI_STATUS|Die")
-                        #print(f"[{uid}] UI_LOGIN_FAILED")
                         try:
                             from utils.bot_telegram import send_telegram_message
                             msg = f"🚨 <b>THÔNG BÁO TÀI KHOẢN DIE (LỖI LOGIN)</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>"
@@ -590,7 +579,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             return res
 
     except Exception as e:
-        print(f" Thread Error for {cookie_line[:20]}...: {e}")
         return False
     finally:
         if driver:

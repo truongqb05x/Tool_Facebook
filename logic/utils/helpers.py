@@ -156,7 +156,7 @@ def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False):
                 print(f"[{uid}] UI_REMOVE|{uid}")
                 try:
                     from utils.bot_telegram import send_telegram_message
-                    msg = f"🚨 <b>PHÁT HIỆN CHECKPOINT CỨNG</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>\n📍 <b>Vị trí:</b> {context}\n🔗 <b>URL:</b> {current_url}"
+                    msg = f"🚨 <b>PHÁT HIỆN CHECKPOINT</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>\n📍 <b>Vị trí:</b> {context}\n🔗 <b>URL:</b> {current_url}"
                     send_telegram_message(msg)
                 except Exception:
                     pass
