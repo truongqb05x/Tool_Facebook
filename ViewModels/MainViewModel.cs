@@ -208,7 +208,11 @@ namespace FPlusClone.ViewModels
                         var deletedAccs = new ObservableCollection<FacebookAccount>();
                         foreach (var r in records)
                         {
-                            if (r.Account != null) deletedAccs.Add(r.Account);
+                            if (r.Account != null)
+                            {
+                                if (r.Account.Language == null) r.Account.Language = "";
+                                deletedAccs.Add(r.Account);
+                            }
                         }
                         foreach (var acc in deletedAccs) acc.IsSelected = false;
                         Accounts = deletedAccs;
@@ -613,7 +617,7 @@ namespace FPlusClone.ViewModels
                 bool textMatch = false;
                 foreach (var term in terms)
                 {
-                    if ((acc.Name?.ToLower().Contains(term) ?? false) || (acc.Uid?.ToLower().Contains(term) ?? false) || (acc.UserName?.ToLower().Contains(term) ?? false) || (acc.Status?.ToLower().Contains(term) ?? false) || (acc.Note?.ToLower().Contains(term) ?? false))
+                    if ((acc.Name?.ToLower().Contains(term) ?? false) || (acc.Uid?.ToLower().Contains(term) ?? false) || (acc.UserName?.ToLower().Contains(term) ?? false) || (acc.Status?.ToLower().Contains(term) ?? false) || (acc.Language?.ToLower().Contains(term) ?? false) || (acc.Note?.ToLower().Contains(term) ?? false))
                     {
                         textMatch = true; break;
                     }
@@ -725,6 +729,17 @@ namespace FPlusClone.ViewModels
         }
 
         /// <summary>
+        /// Cập nhật Ngôn ngữ của tài khoản theo UID và lưu file.
+        /// </summary>
+        public void UpdateAccountLanguage(string uid, string languageText)
+        {
+            var acc = Accounts.FirstOrDefault(a => a.Uid == uid);
+            if (acc == null) return;
+            acc.Language = languageText ?? "";
+            SaveAccounts();
+        }
+
+        /// <summary>
         /// Lưu danh sách tài khoản bị xóa vào file backup riêng (append, không ghi đè).
         /// Mỗi bản ghi kèm thời điểm xóa và lý do để dễ khôi phục.
         /// </summary>
@@ -779,6 +794,7 @@ namespace FPlusClone.ViewModels
                 case "UID|Pass|2FA": return $"{acc.Uid}|{acc.Password}|{acc.TwoFA}";
                 case "User|Pass|2FA": return $"{acc.UserName}|{acc.Password}|{acc.TwoFA}";
                 case "Full": return $"{acc.Uid}|{acc.Password}|{acc.Cookie}|{acc.Token}|{acc.TwoFA}|{acc.Proxy}";
+                case "Language": return acc.Language ?? "";
                 default: return acc.Uid;
             }
         }
@@ -846,6 +862,7 @@ namespace FPlusClone.ViewModels
                 case "UserAgent": initialValue = firstAcc.UserAgent; break;
                 case "Email": initialValue = firstAcc.Email; break;
                 case "PassEmail": initialValue = firstAcc.PassEmail; break;
+                case "Language": initialValue = firstAcc.Language; break;
             }
 
             var vm = new EditValueViewModel($"Sửa {field}", $"Nhập {field} mới:", initialValue);
@@ -869,6 +886,7 @@ namespace FPlusClone.ViewModels
                         case "UserAgent": acc.UserAgent = newValue; break;
                         case "Email": acc.Email = newValue; break;
                         case "PassEmail": acc.PassEmail = newValue; break;
+                        case "Language": acc.Language = newValue; break;
                     }
                 }
                 SaveAccounts();
@@ -1039,6 +1057,7 @@ namespace FPlusClone.ViewModels
             if (!string.IsNullOrEmpty(incoming.Proxy)) existing.Proxy = incoming.Proxy;
             if (!string.IsNullOrEmpty(incoming.Note)) existing.Note = incoming.Note;
             if (!string.IsNullOrEmpty(incoming.Name)) existing.Name = incoming.Name;
+            if (!string.IsNullOrEmpty(incoming.Language)) existing.Language = incoming.Language;
         }
 
         private void LoadAccounts()
@@ -1050,7 +1069,11 @@ namespace FPlusClone.ViewModels
                     var state = JsonSerializer.Deserialize<AppDataState>(File.ReadAllText(_filePath));
                     if (state?.Accounts != null) 
                     {
-                        foreach (var acc in state.Accounts) acc.IsSelected = false;
+                        foreach (var acc in state.Accounts) 
+                        {
+                            acc.IsSelected = false;
+                            if (acc.Language == null) acc.Language = "";
+                        }
                         Accounts = state.Accounts;
                     }
 

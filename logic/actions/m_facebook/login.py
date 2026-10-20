@@ -106,7 +106,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
 
     # Nếu đã có sẵn trạng thái login thì BỎ QUA toàn bộ bước login
     if logged_in:
-        print(f"[Thread-{flow_type}] [{uid}] ✅ Trình duyệt đã có sẵn phiên đăng nhập (bỏ qua bước login)!")
         try:
             get_cookie = False
             candidate_paths = [
@@ -132,7 +131,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                 if 'c_user' in cookie_dict:
                     cookie_str_new = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
                     from utils.file_utils import update_account_cookie
-                    print(f"[Thread-{flow_type}] [{uid}] Trình duyệt đã login từ trước. Đang lấy và cập nhật cookie mới vào accounts.json...")
                     update_account_cookie(uid, cookie_str_new)
                     print(f"[Thread-{flow_type}] [{uid}] Đã cập nhật cookie thành công!")
         except Exception as e:

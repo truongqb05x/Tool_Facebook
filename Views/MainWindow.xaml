@@ -515,6 +515,14 @@
                                             </MultiBinding>
                                         </MenuItem.CommandParameter>
                                     </MenuItem>
+                                    <MenuItem Header="Edit Ngôn ngữ" Command="{Binding BulkEditCommand}">
+                                        <MenuItem.CommandParameter>
+                                            <MultiBinding Converter="{StaticResource MultiParamConverter}">
+                                                <Binding Source="Language"/>
+                                                <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
+                                            </MultiBinding>
+                                        </MenuItem.CommandParameter>
+                                    </MenuItem>
                                 </MenuItem>
                                 <MenuItem Header="Xóa">
                                     <MenuItem Header="Xóa dòng chọn" Command="{Binding DeleteSelectedAccountsCommand}" 
@@ -565,6 +573,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
+                            <DataGridTextColumn Header="Ngôn ngữ" Binding="{Binding Language}" Width="80"/>
                             <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="150"/>
                         </DataGrid.Columns>
 

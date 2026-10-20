@@ -371,6 +371,12 @@ def verify_and_relogin(driver, uid, cfg):
         except Exception as e:
             print(f"[{uid}] Lỗi khi lấy hoặc lưu cookie: {e}")
 
+        # Kiểm tra ngôn ngữ và cập nhật / đổi sang tiếng Việt nếu cần
+        try:
+            check_and_change_language_to_vi(driver, uid)
+        except Exception as e:
+            print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
+
         return True
 
     print(f"[{uid}] Phát hiện mất phiên đăng nhập, tiến hành login lại...")

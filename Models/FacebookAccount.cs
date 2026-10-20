@@ -87,10 +87,11 @@ namespace FPlusClone.Models
         private string _folder;
         public string Folder { get => _folder; set { if (_folder != value) { _folder = value; OnPropertyChanged(); } } }
 
+        private string _language = "";
+        public string Language { get => _language ?? ""; set { if (_language != value) { _language = value ?? ""; OnPropertyChanged(); } } }
+
         private string _note;
         public string Note { get => _note; set { if (_note != value) { _note = value; OnPropertyChanged(); } } }
-
-
 
         public event PropertyChangedEventHandler PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
