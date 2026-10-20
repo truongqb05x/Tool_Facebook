@@ -166,22 +166,6 @@
                 </CheckBox>
             </Grid>
 
-            <!-- Random Action -->
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="Click ngẫu nhiên" FontSize="12" FontWeight="SemiBold"/>
-                    <TextBlock Text="Tránh bất thường từ trình duyệt" FontSize="11" Foreground="#888"/>
-                </StackPanel>
-                <CheckBox Grid.Column="1" IsChecked="{Binding IsRandomClick}" VerticalAlignment="Center">
-                    <CheckBox.LayoutTransform>
-                        <ScaleTransform ScaleX="1.2" ScaleY="1.2"/>
-                    </CheckBox.LayoutTransform>
-                </CheckBox>
-            </Grid>
 
             <!-- Chấp nhận kết bạn -->
             <Grid Margin="0,0,0,12">
@@ -218,7 +202,6 @@
                     </Border>
                 </StackPanel>
             </Grid>
-
 
             <!-- Up Story -->
             <Grid Margin="0,0,0,12">
@@ -259,6 +242,24 @@
                         <ScaleTransform ScaleX="1.2" ScaleY="1.2"/>
                     </CheckBox.LayoutTransform>
                 </CheckBox>
+            </Grid>
+
+            <!-- Tạm dừng khi gặp checkpoint -->
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Tạm dừng khi gặp checkpoint" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Dừng tool khi số nick die đạt giới hạn" FontSize="11" Foreground="#888"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <CheckBox IsChecked="{Binding IsStopOnCheckpoint}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <Border BorderBrush="#dadce0" BorderThickness="1" Background="White" Width="50">
+                        <TextBox Text="{Binding StopOnCheckpointCount}" IsEnabled="{Binding IsStopOnCheckpoint}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center" Background="Transparent"/>
+                    </Border>
+                </StackPanel>
             </Grid>
 
             </StackPanel>

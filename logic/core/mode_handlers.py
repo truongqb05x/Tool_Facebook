@@ -627,7 +627,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 break
             else:
                 if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", is_mobile=is_mobile)
+                    check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", is_mobile=is_mobile, task_config=task_config)
                     is_dead = True
                     return False, is_dead, driver
                 retry_group_count += 1

@@ -84,6 +84,20 @@ namespace FPlusClone.ViewModels
             set { if (_isCheckApproval != value) { _isCheckApproval = value; OnPropertyChanged(); } }
         }
 
+        private bool _isStopOnCheckpoint;
+        public bool IsStopOnCheckpoint
+        {
+            get => _isStopOnCheckpoint;
+            set { if (_isStopOnCheckpoint != value) { _isStopOnCheckpoint = value; OnPropertyChanged(); } }
+        }
+
+        private int _stopOnCheckpointCount = 1;
+        public int StopOnCheckpointCount
+        {
+            get => _stopOnCheckpointCount;
+            set { if (_stopOnCheckpointCount != value) { _stopOnCheckpointCount = value; OnPropertyChanged(); } }
+        }
+
         private bool _isResetDcom;
         public bool IsResetDcom
         {
@@ -220,6 +234,8 @@ namespace FPlusClone.ViewModels
                 { "IsResetDcom", IsResetDcom },
                 { "ResetDcomAfter", ResetDcomAfter },
                 { "IsCheckApproval", IsCheckApproval },
+                { "IsStopOnCheckpoint", IsStopOnCheckpoint },
+                { "StopOnCheckpointCount", StopOnCheckpointCount },
                 { "IsMobileFacebook", IsMobileFacebook }
             };
             string json = System.Text.Json.JsonSerializer.Serialize(config);
@@ -252,6 +268,8 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
                         if (config.TryGetValue("IsCheckApproval", out v)) IsCheckApproval = v.GetBoolean();
+                        if (config.TryGetValue("IsStopOnCheckpoint", out v)) IsStopOnCheckpoint = v.GetBoolean();
+                        if (config.TryGetValue("StopOnCheckpointCount", out v)) StopOnCheckpointCount = v.GetInt32();
                         if (config.TryGetValue("IsMobileFacebook", out v)) IsMobileFacebook = v.GetBoolean();
                     }
                 }
@@ -385,7 +403,9 @@ namespace FPlusClone.ViewModels
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
                 IsMobileFacebook = IsMobileFacebook,
-                IsCheckApproval = IsCheckApproval
+                IsCheckApproval = IsCheckApproval,
+                IsStopOnCheckpoint = IsStopOnCheckpoint,
+                StopOnCheckpointCount = StopOnCheckpointCount
             };
 
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
@@ -456,6 +476,14 @@ namespace FPlusClone.ViewModels
                                     var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
                                     mainVm?.UpdateAccountStatus(uidStr, "Die");
                                 }
+                            }
+
+                            // UI_STOP_TOOL
+                            if (e.Data.Contains("UI_STOP_TOOL"))
+                            {
+                                StopTask();
+                                System.Windows.MessageBox.Show($"Đã tạm dừng tiến trình do số tài khoản bị checkpoint đạt giới hạn ({StopOnCheckpointCount})!", "Cảnh báo Checkpoint", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                                return;
                             }
 
                             // UI_PROGRESS_SUCCESS

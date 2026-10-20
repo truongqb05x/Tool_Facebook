@@ -550,7 +550,6 @@
                             <DataGridTextColumn Header="UserName" Binding="{Binding UserName}" Width="100"/>
                             <DataGridTextColumn Header="Pass" Binding="{Binding Password}" Width="80"/>
                             <DataGridTextColumn Header="Uid" Binding="{Binding Uid}" Width="150"/>
-                            <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="120"/>
                             <DataGridTextColumn Header="Cookie" Binding="{Binding Cookie}" Width="100"/>
                             <DataGridTextColumn Header="Token" Binding="{Binding Token}" Width="100"/>
                             <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="100"/>
@@ -558,7 +557,6 @@
                             <DataGridTextColumn Header="Mail khôi phục" Binding="{Binding RecoveryEmail}" Width="100"/>
                             <DataGridTextColumn Header="2FA" Binding="{Binding TwoFA}" Width="60"/>
                             <DataGridTextColumn Header="Proxy" Binding="{Binding Proxy}" Width="100"/>
-                            <DataGridTextColumn Header="UserAgent" Binding="{Binding UserAgent}" Width="120"/>
                             <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
@@ -573,8 +571,8 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Ngôn ngữ" Binding="{Binding Language}" Width="80"/>
                             <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="150"/>
+                            <DataGridTextColumn Header="Ngôn ngữ" Binding="{Binding Language}" Width="80"/>
                         </DataGrid.Columns>
 
                     </DataGrid>

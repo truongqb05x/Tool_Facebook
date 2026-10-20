@@ -355,7 +355,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                             
                             # Nội dung comment đã được xác định từ matched_custom
                             target_edit_content = comment_text_content
-                            if is_edit_comment == "yes" and not is_image_comment:
+                            if is_edit_comment == "yes":
                                 with FILE_LOCK:
                                     stt_lines = read_file("resources/stt.txt")
                                 base_content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
@@ -372,8 +372,8 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 is_permalink_fallback = True
                                 break
                             
-                            if is_image_comment:
-                                # === CHẾ ĐỘ COMMENT ẢNH (đường dẫn ảnh cụ thể) ===
+                            if is_image_comment and is_edit_comment != "yes":
+                                # === CHẾ ĐỘ COMMENT ẢNH TRỰC TIẾP (khi KHÔNG chọn sửa comment) ===
                                 driver.execute_script("arguments[0].click(); arguments[0].focus();", comment_input)
                                 time.sleep(2)
 
@@ -467,12 +467,12 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 time.sleep(5)
                             
                             # ===== KIỂM TRA BỊ CHẶN / CHỜ DUYỆT =====
-                            _status = check_comment_status_after_post(driver, uid, is_edit_comment)
+                            _status = check_comment_status_after_post(driver, uid, is_edit_comment, is_image_comment=(is_image_comment and is_edit_comment != "yes"))
                             is_success = True
                             if _status in ("BLOCK_MODAL_DETECTED", "BLOCK_EDIT_DETECTED", "MEMBERSHIP_MODAL"):
                                 is_success = False
                             
-                            if is_edit_comment == "yes" and not is_image_comment and is_success:
+                            if is_edit_comment == "yes" and is_success:
                                 try:
                                     # check_comment_status_after_post đã tự động click nút Chỉnh sửa nếu có cài đặt
                                     box = driver.switch_to.active_element
@@ -517,6 +517,18 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                                 pass
 
                                     box.send_keys(Keys.ENTER)
+                                    time.sleep(2)
+                                    for save_xpath in [
+                                        "//div[@aria-label='Lưu' or @aria-label='Save']",
+                                        "//span[text()='Lưu' or text()='Save']/ancestor::div[@role='button']"
+                                    ]:
+                                        try:
+                                            btns = driver.find_elements(By.XPATH, save_xpath)
+                                            if btns and btns[-1].is_displayed():
+                                                btns[-1].click()
+                                                break
+                                        except: pass
+
                                     print(f"[{uid}] Đã comment thành công.")
                                     time.sleep(10)
                                 except Exception as e_edit:
@@ -557,7 +569,15 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
         time.sleep(5)
 
         # Nội dung comment đã được xác định ở matched_custom phía trên
-        content = comment_text_content
+        target_edit_content = comment_text_content
+        if is_edit_comment == "yes":
+            with FILE_LOCK:
+                stt_lines = read_file("resources/stt.txt")
+            base_content = random.choice(stt_lines) if stt_lines else "Up bài giúp b nhé"
+            auto_str = " ".join([generate_auto_comment() for _ in range(random.randint(1, 3))])
+            content = f"{base_content} {auto_str}"
+        else:
+            content = comment_text_content
 
 
         textbox_xpath = '//div[@role="textbox"]'
@@ -583,7 +603,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             except:
                 pass
 
-            if is_image_comment:
+            if is_image_comment and is_edit_comment != "yes":
                 # === CHẾ ĐỘ COMMENT ẢNH (permalink fallback) ===
                 if content:
                     driver.execute_script("arguments[0].focus();", comment_input)
@@ -670,7 +690,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 time.sleep(5)
 
             # ===== KIỂM TRA BỊ CHẶN / CHỜ DUYỆT (LINK MODE) =====
-            _status = check_comment_status_after_post(driver, uid, is_edit_comment)
+            _status = check_comment_status_after_post(driver, uid, is_edit_comment, is_image_comment=(is_image_comment and is_edit_comment != "yes"))
             if _status in ("BLOCK_MODAL_DETECTED", "BLOCK_EDIT_DETECTED"):
                 return _status
             if _status == "MEMBERSHIP_MODAL":
@@ -678,7 +698,7 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
             # =================================================================
 
             # ================= START EDIT & RE-COMMENT =================
-            if is_edit_comment == "yes" and not is_image_comment:
+            if is_edit_comment == "yes":
                 try:
                     
                     # Xóa cũ, nhập mới qua active_element
@@ -718,6 +738,17 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                                 time.sleep(10)
 
                     box.send_keys(Keys.ENTER)
+                    time.sleep(2)
+                    for save_xpath in [
+                        "//div[@aria-label='Lưu' or @aria-label='Save']",
+                        "//span[text()='Lưu' or text()='Save']/ancestor::div[@role='button']"
+                    ]:
+                        try:
+                            btns = driver.find_elements(By.XPATH, save_xpath)
+                            if btns and btns[-1].is_displayed():
+                                btns[-1].click()
+                                break
+                        except: pass
                     print(f"[{uid}] Đã comment thành công.")
                     time.sleep(10)
                 except Exception as e_edit:

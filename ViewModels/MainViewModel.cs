@@ -617,7 +617,7 @@ namespace FPlusClone.ViewModels
                 bool textMatch = false;
                 foreach (var term in terms)
                 {
-                    if ((acc.Name?.ToLower().Contains(term) ?? false) || (acc.Uid?.ToLower().Contains(term) ?? false) || (acc.UserName?.ToLower().Contains(term) ?? false) || (acc.Status?.ToLower().Contains(term) ?? false) || (acc.Language?.ToLower().Contains(term) ?? false) || (acc.Note?.ToLower().Contains(term) ?? false))
+                    if ((acc.Uid?.ToLower().Contains(term) ?? false) || (acc.UserName?.ToLower().Contains(term) ?? false) || (acc.Status?.ToLower().Contains(term) ?? false) || (acc.Language?.ToLower().Contains(term) ?? false) || (acc.Note?.ToLower().Contains(term) ?? false))
                     {
                         textMatch = true; break;
                     }
@@ -859,7 +859,6 @@ namespace FPlusClone.ViewModels
                 case "Proxy": initialValue = firstAcc.Proxy; break;
                 case "2FA": initialValue = firstAcc.TwoFA; break;
                 case "Note": initialValue = firstAcc.Note; break;
-                case "UserAgent": initialValue = firstAcc.UserAgent; break;
                 case "Email": initialValue = firstAcc.Email; break;
                 case "PassEmail": initialValue = firstAcc.PassEmail; break;
                 case "Language": initialValue = firstAcc.Language; break;
@@ -883,7 +882,6 @@ namespace FPlusClone.ViewModels
                         case "Proxy": acc.Proxy = newValue; break;
                         case "2FA": acc.TwoFA = newValue; break;
                         case "Note": acc.Note = newValue; break;
-                        case "UserAgent": acc.UserAgent = newValue; break;
                         case "Email": acc.Email = newValue; break;
                         case "PassEmail": acc.PassEmail = newValue; break;
                         case "Language": acc.Language = newValue; break;
@@ -1056,7 +1054,6 @@ namespace FPlusClone.ViewModels
             if (!string.IsNullOrEmpty(incoming.TwoFA)) existing.TwoFA = incoming.TwoFA;
             if (!string.IsNullOrEmpty(incoming.Proxy)) existing.Proxy = incoming.Proxy;
             if (!string.IsNullOrEmpty(incoming.Note)) existing.Note = incoming.Note;
-            if (!string.IsNullOrEmpty(incoming.Name)) existing.Name = incoming.Name;
             if (!string.IsNullOrEmpty(incoming.Language)) existing.Language = incoming.Language;
         }
 

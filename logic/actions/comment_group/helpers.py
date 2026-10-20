@@ -51,12 +51,12 @@ def close_obstructing_modals(driver, uid):
     except Exception as e:
         print(f"[{uid}] Lỗi đóng modal: {e}")
 
-def check_comment_status_after_post(driver, uid, is_edit_comment="no"):
+def check_comment_status_after_post(driver, uid, is_edit_comment="no", is_image_comment=False):
     """
     Kiểm tra sau khi gửi comment:
     - Modal chặn tính năng (Feature Block)
     - Modal Xem xét quyền tham gia (Membership)
-    - Comment bị từ chối / chờ duyệt (dựa vào nút Chỉnh sửa)
+    - Comment bị từ chối / chờ duyệt (dựa vào nút Chỉnh sửa với comment text)
     Return: "BLOCK_MODAL_DETECTED" | "MEMBERSHIP_MODAL" | "BLOCK_EDIT_DETECTED" | "OK"
     """
     # 1. Feature Block Modal
@@ -101,6 +101,10 @@ def check_comment_status_after_post(driver, uid, is_edit_comment="no"):
                 return "MEMBERSHIP_MODAL"
     except Exception as e:
         print(f"[{uid}]  Lỗi khi xử lý modal thành viên: {e}")
+
+    # Nếu comment trực tiếp là ảnh (khi không sửa comment), Facebook không có nút Chỉnh sửa
+    if is_image_comment:
+        return "OK"
 
     # 3. Kiểm tra nút Chỉnh sửa (comment được duyệt hay bị từ chối)
     try:

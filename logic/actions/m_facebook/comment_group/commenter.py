@@ -3,6 +3,7 @@ import time
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.action_chains import ActionChains
+from utils.helpers import type_human_like
 from .post_finder import (
     extract_post_id_from_url,
     save_commented_post_id,
@@ -61,9 +62,7 @@ def post_comment(driver, content="Tương tác chéo bài viết uy tín nhé �
                 pass
             time.sleep(0.2)
 
-            for ch in content:
-                textarea.send_keys(ch)
-                time.sleep(random.uniform(0.02, 0.05))
+            type_human_like(driver, content, element=textarea)
             typed_ok = True
         except Exception:
             pass

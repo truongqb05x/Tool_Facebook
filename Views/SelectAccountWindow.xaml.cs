@@ -53,7 +53,6 @@ namespace FPlusClone.Views
                 globalAccounts.Select(a => new FacebookAccount 
                 { 
                     Uid = a.Uid, 
-                    Name = a.Name, 
                     Cookie = a.Cookie, 
                     Token = a.Token,
                     Folder = a.Folder,

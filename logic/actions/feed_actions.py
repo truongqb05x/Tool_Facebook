@@ -31,12 +31,10 @@ def warm_up_account(driver, uid, warmup_time=None, cfg=None):
         is_read_noti = cfg.get("IsReadNoti", False)
         read_noti_count = cfg.get("ReadNotiCount", 5)
         is_chat = cfg.get("IsChat", False)
-        is_random_click = cfg.get("IsRandomClick", True)
     else:
         is_read_noti = False
         read_noti_count = 5
         is_chat = False
-        is_random_click = True
 
     pending_tasks = []
     if is_read_noti:
@@ -97,60 +95,7 @@ def warm_up_account(driver, uid, warmup_time=None, cfg=None):
             pass
         time.sleep(random.uniform(4, 9))
         
-        # Ngẫu nhiên mở link (khoảng 20% cơ hội mỗi lần cuộn)
-        if is_random_click and random.random() < 0.2:
-            try:
-                # Tìm các link tiềm năng (bài viết, link chia sẻ...)
-                candidates = driver.find_elements(By.CSS_SELECTOR, 'a[role="link"]:not([data-scanned="true"])')
-                
-                # Lọc links có vẻ là bài viết hoặc permalink
-                post_links = [c for c in candidates if c.get_attribute("href") and 
-                             ("/posts/" in c.get_attribute("href") or 
-                              "/permalink/" in c.get_attribute("href") or 
-                              "story_fbid" in c.get_attribute("href"))]
-                
-                if post_links:
-                    target = random.choice(post_links)
-                    # Đánh dấu đã quét để tránh click lại chính nó
-                    driver.execute_script("arguments[0].setAttribute('data-scanned', 'true')", target)
-                    
-                    link_href = target.get_attribute("href")
-                    
-                    # Click trực tiếp trong cùng tab
-                    target.click()
-                    
-                    # Tính toán thời gian xem sao cho không vượt quá thời gian nuôi còn lại
-                    remaining_time = warmup_time - (time.time() - start_time)
-                    wait_view = random.randint(5, 50)
-                    
-                    # Cắt giảm thời gian xem nếu sắp hết giờ (chừa lại 3s để load & back)
-                    if wait_view > remaining_time - 3:
-                        wait_view = int(remaining_time - 3)
-                    
-                    if wait_view > 0:
-                        end_view_time = time.time() + wait_view
-                        
-                        # Vòng lặp cuộn dần dần để giả lập người dùng đọc nội dung
-                        while time.time() < end_view_time:
-                            scroll_dist = random.randint(100, 300)
-                            try:
-                                driver.execute_script(f"window.scrollBy(0, {scroll_dist});")
-                            except:
-                                pass
-                            
-                            chunk_sleep = random.uniform(2, 5)
-                            if time.time() + chunk_sleep > end_view_time:
-                                time.sleep(max(0, end_view_time - time.time()))
-                                break
-                            else:
-                                time.sleep(chunk_sleep)
-                    
-                    # Quay lại Feed để tiếp tục nuôi
-                    driver.back()
-                    time.sleep(3)
-            except Exception:
-                # Bỏ qua lỗi nhỏ khi tìm link/click để không làm crash luồng nuôi
-                pass
+
         
         # Logic like bài viết
         if is_like_post and 'next_like_time' not in locals():

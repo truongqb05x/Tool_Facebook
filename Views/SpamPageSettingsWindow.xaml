@@ -96,6 +96,27 @@
                     </CheckBox>
                 </Grid>
 
+                <Grid Margin="0,0,0,25">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Tạm dừng khi gặp checkpoint" FontSize="12" FontWeight="SemiBold"/>
+                        <TextBlock Text="Dừng tool khi số nick die đạt giới hạn" FontSize="11" Foreground="#888"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox IsChecked="{Binding IsStopOnCheckpoint}" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <CheckBox.LayoutTransform>
+                                <ScaleTransform ScaleX="1.2" ScaleY="1.2"/>
+                            </CheckBox.LayoutTransform>
+                        </CheckBox>
+                        <Border BorderBrush="#dadce0" BorderThickness="1" Background="White" Width="50" VerticalAlignment="Center">
+                            <TextBox Text="{Binding StopOnCheckpointCount}" IsEnabled="{Binding IsStopOnCheckpoint}" BorderThickness="0" Padding="5" HorizontalContentAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
                 <Grid Margin="0,0,0,15">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

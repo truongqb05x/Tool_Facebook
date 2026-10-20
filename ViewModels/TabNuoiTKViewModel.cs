@@ -105,12 +105,6 @@ namespace FPlusClone.ViewModels
             set { if (_isPost != value) { _isPost = value; OnPropertyChanged(); } }
         }
 
-        private bool _isRandomClick = true;
-        public bool IsRandomClick
-        {
-            get => _isRandomClick;
-            set { if (_isRandomClick != value) { _isRandomClick = value; OnPropertyChanged(); } }
-        }
 
         private bool _isAcceptFriend;
         public bool IsAcceptFriend
@@ -240,6 +234,20 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
+        private bool _isStopOnCheckpoint;
+        public bool IsStopOnCheckpoint
+        {
+            get => _isStopOnCheckpoint;
+            set { if (_isStopOnCheckpoint != value) { _isStopOnCheckpoint = value; OnPropertyChanged(); } }
+        }
+
+        private int _stopOnCheckpointCount = 1;
+        public int StopOnCheckpointCount
+        {
+            get => _stopOnCheckpointCount;
+            set { if (_stopOnCheckpointCount != value) { _stopOnCheckpointCount = value; OnPropertyChanged(); } }
+        }
+
         private string _logText = "";
         public string LogText
         {
@@ -291,7 +299,6 @@ namespace FPlusClone.ViewModels
                 { "ReadNotiCount", ReadNotiCount },
                 { "IsChat", IsChat },
                 { "IsPost", IsPost },
-                { "IsRandomClick", IsRandomClick },
                 { "IsAcceptFriend", IsAcceptFriend },
                 { "AcceptFriendCount", AcceptFriendCount },
                 { "IsAddFriendSuggested", IsAddFriendSuggested },
@@ -309,7 +316,9 @@ namespace FPlusClone.ViewModels
                 { "ReelDelayMax", ReelDelayMax },
                 { "MaxThreads", MaxThreads },
                 { "IsResetDcom", IsResetDcom },
-                { "ResetDcomAfter", ResetDcomAfter }
+                { "ResetDcomAfter", ResetDcomAfter },
+                { "IsStopOnCheckpoint", IsStopOnCheckpoint },
+                { "StopOnCheckpointCount", StopOnCheckpointCount }
             };
             string json = System.Text.Json.JsonSerializer.Serialize(config);
             System.IO.File.WriteAllText("nuoitk_ui_settings.json", json);
@@ -339,7 +348,6 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("ReadNotiCount", out v)) ReadNotiCount = v.GetInt32();
                         if (config.TryGetValue("IsChat", out v)) IsChat = v.GetBoolean();
                         if (config.TryGetValue("IsPost", out v)) IsPost = v.GetBoolean();
-                        if (config.TryGetValue("IsRandomClick", out v)) IsRandomClick = v.GetBoolean();
                         if (config.TryGetValue("IsAcceptFriend", out v)) IsAcceptFriend = v.GetBoolean();
                         if (config.TryGetValue("AcceptFriendCount", out v)) AcceptFriendCount = v.GetInt32();
                         if (config.TryGetValue("IsAddFriendSuggested", out v)) IsAddFriendSuggested = v.GetBoolean();
@@ -358,6 +366,8 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("MaxThreads", out v)) MaxThreads = v.GetInt32();
                         if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
+                        if (config.TryGetValue("IsStopOnCheckpoint", out v)) IsStopOnCheckpoint = v.GetBoolean();
+                        if (config.TryGetValue("StopOnCheckpointCount", out v)) StopOnCheckpointCount = v.GetInt32();
                     }
                 }
             }
@@ -409,7 +419,6 @@ namespace FPlusClone.ViewModels
                 ReadNotiCount = ReadNotiCount,
                 IsChat = IsChat,
                 IsPost = IsPost,
-                IsRandomClick = IsRandomClick,
                 
                 IsAcceptFriend = IsAcceptFriend,
                 AcceptFriendCount = AcceptFriendCount,
@@ -440,7 +449,9 @@ namespace FPlusClone.ViewModels
                 ProfilePath = appSettings.ProfilePath ?? "",
                 DisableImageLoad = appSettings.DisableImageLoad,
                 IsResetDcom = IsResetDcom,
-                ResetDcomAfter = ResetDcomAfter
+                ResetDcomAfter = ResetDcomAfter,
+                IsStopOnCheckpoint = IsStopOnCheckpoint,
+                StopOnCheckpointCount = StopOnCheckpointCount
             };
             
             string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
@@ -511,6 +522,14 @@ namespace FPlusClone.ViewModels
                                     var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
                                     mainVm?.UpdateAccountStatus(uidStr, "Die");
                                 }
+                            }
+
+                            // UI_STOP_TOOL
+                            if (e.Data.Contains("UI_STOP_TOOL"))
+                            {
+                                StopTask();
+                                System.Windows.MessageBox.Show($"Đã tạm dừng tiến trình do số tài khoản bị checkpoint đạt giới hạn ({StopOnCheckpointCount})!", "Cảnh báo Checkpoint", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                                return;
                             }
 
                             // Check for UI_PROGRESS_SUCCESS

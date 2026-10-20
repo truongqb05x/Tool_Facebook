@@ -5,7 +5,7 @@ content.py — Nhập nội dung văn bản vào ô soạn thảo bài đăng.
 import time
 import random
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.action_chains import ActionChains
+from utils.helpers import type_human_like
 
 def type_content(driver, uid, post_content=None):
     """Nhập nội dung bài viết vào textbox contenteditable."""
@@ -23,33 +23,13 @@ def type_content(driver, uid, post_content=None):
     try:
         driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", tb)
         time.sleep(0.5)
-        ActionChains(driver).move_to_element(tb).click().perform()
-        time.sleep(0.5)
-
-        active_el = driver.switch_to.active_element
-        for char in content:
-            try:
-                active_el.send_keys(char)
-            except Exception as char_ex:
-                if "BMP" in str(char_ex):
-                    driver.execute_script("document.execCommand('insertText', false, arguments[0]);", char)
-                else:
-                    raise char_ex
-            time.sleep(random.uniform(0.02, 0.1))
+        type_human_like(driver, content, element=tb)
     except Exception as e:
-        print(f"[Account-{uid}] Lỗi gõ ActionChains, thử fallback... ({e})")
+        print(f"[Account-{uid}] Lỗi gõ bằng type_human_like, thử fallback... ({e})")
         try:
-            driver.execute_script("arguments[0].click();", tb)
+            driver.execute_script("arguments[0].focus(); arguments[0].click();", tb)
             time.sleep(0.5)
-            for char in content:
-                try:
-                    tb.send_keys(char)
-                except Exception as char_ex:
-                    if "BMP" in str(char_ex):
-                        driver.execute_script("document.execCommand('insertText', false, arguments[0]);", char)
-                    else:
-                        raise char_ex
-                time.sleep(random.uniform(0.02, 0.1))
+            type_human_like(driver, content, element=None)
         except Exception as e2:
             print(f"[Account-{uid}] Lỗi nhập nội dung fallback: {e2}")
 

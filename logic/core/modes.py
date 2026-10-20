@@ -85,6 +85,11 @@ def run_cli():
                 max_limit = int(task_config.get("MaxCommentsPerAcc", max_limit))
             if "EditAfterPost" in task_config:
                 is_edit_comment = "yes" if task_config.get("EditAfterPost") else "no"
+            try:
+                from utils.helpers import configure_checkpoint_stop, reset_checkpoint_counter
+                configure_checkpoint_stop(task_config)
+                reset_checkpoint_counter()
+            except Exception: pass
 
         MAX_THREADS = max_threads 
         if len(sys.argv) > 1:

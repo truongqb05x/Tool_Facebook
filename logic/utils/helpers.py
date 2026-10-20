@@ -11,7 +11,6 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 
-
 def type_human_like(driver, text, element=None):
     """Giả lập gõ phím từ từ, xử lý xuống dòng cho Facebook và tránh lỗi bị ngược chữ"""
     # Focus vào element một lần duy nhất để không làm nhảy con trỏ
@@ -29,7 +28,16 @@ def type_human_like(driver, text, element=None):
             actions.key_down(Keys.SHIFT).send_keys(Keys.ENTER).key_up(Keys.SHIFT).perform()
             time.sleep(random.uniform(0.1, 0.3))
         else:
-            actions.send_keys(char).perform()
+            try:
+                actions.send_keys(char).perform()
+            except Exception as char_ex:
+                if "BMP" in str(char_ex) or ord(char) > 0xFFFF:
+                    try:
+                        driver.execute_script("document.execCommand('insertText', false, arguments[0]);", char)
+                    except Exception:
+                        pass
+                else:
+                    raise char_ex
             time.sleep(random.uniform(0.01, 0.08))
 
 
@@ -126,7 +134,37 @@ def is_soft_checkpoint(driver):
     return False
 
 
-def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False):
+import threading
+
+CHECKPOINT_LOCK = threading.Lock()
+DIE_ACCOUNTS_SET = set()
+CHECKPOINT_STOP_CONFIG = {
+    "enabled": False,
+    "limit": 1
+}
+
+def configure_checkpoint_stop(task_config=None, enabled=None, limit=None):
+    with CHECKPOINT_LOCK:
+        if task_config:
+            CHECKPOINT_STOP_CONFIG["enabled"] = bool(task_config.get("IsStopOnCheckpoint", False))
+            try:
+                CHECKPOINT_STOP_CONFIG["limit"] = max(1, int(task_config.get("StopOnCheckpointCount", 1)))
+            except:
+                CHECKPOINT_STOP_CONFIG["limit"] = 1
+        if enabled is not None:
+            CHECKPOINT_STOP_CONFIG["enabled"] = bool(enabled)
+        if limit is not None:
+            try:
+                CHECKPOINT_STOP_CONFIG["limit"] = max(1, int(limit))
+            except:
+                pass
+
+def reset_checkpoint_counter():
+    with CHECKPOINT_LOCK:
+        DIE_ACCOUNTS_SET.clear()
+
+
+def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False, task_config=None):
     """
     Kiểm tra và xử lý toàn diện checkpoint (cả soft và hard).
     Trả về:
@@ -135,6 +173,9 @@ def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False):
         - "SKIPPED_SOFT_CHECKPOINT": Vẫn dính soft checkpoint sau khi Dismiss
         - "HARD_CHECKPOINT": Checkpoint cứng / die
     """
+    if task_config:
+        configure_checkpoint_stop(task_config)
+
     try:
         current_url = safe_url(driver)
         if "checkpoint" in current_url.lower() or is_checkpoint(driver):
@@ -160,6 +201,23 @@ def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False):
                     send_telegram_message(msg)
                 except Exception:
                     pass
+
+                # --- Kiểm tra điều kiện Tạm dừng tool khi die ---
+                with CHECKPOINT_LOCK:
+                    DIE_ACCOUNTS_SET.add(str(uid).strip())
+                    die_count = len(DIE_ACCOUNTS_SET)
+                    if CHECKPOINT_STOP_CONFIG.get("enabled", False):
+                        limit = CHECKPOINT_STOP_CONFIG.get("limit", 1)
+                        print(f"[{uid}] ⚠️ [CHECKPOINT MONITOR] Đã có {die_count}/{limit} tài khoản bị checkpoint (die).")
+                        if die_count >= limit:
+                            print(f"[SYSTEM] 🚨 ĐÃ ĐẠT GIỚI HẠN CHECKPOINT ({die_count}/{limit}). TẠM DỪNG TIẾN TRÌNH TOOL!")
+                            print("UI_STOP_TOOL")
+                            try:
+                                driver.quit()
+                            except: pass
+                            import os
+                            os._exit(0)
+
                 return "HARD_CHECKPOINT"
     except Exception as e:
         print(f"[{uid}] Lỗi khi kiểm tra checkpoint: {e}")

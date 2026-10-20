@@ -58,11 +58,10 @@ def update_account_language(uid_or_username, lang_str):
 def check_and_change_language_to_vi(driver, username):
     """
     Kiểm tra ngôn ngữ của tài khoản và cập nhật vào accounts.json:
-    - Nếu là tiếng Anh ('en') -> cập nhật 'us', không cần đổi.
     - Nếu là tiếng Việt ('vi') -> cập nhật 'vie', không cần đổi.
-    - Nếu là ngôn ngữ khác -> ghi nhận ngôn ngữ trước đó là '-', tiến hành đổi sang Tiếng Việt:
+    - Nếu là tiếng Anh ('en'/'us') hoặc ngôn ngữ khác -> ghi nhận ngôn ngữ ban đầu ('us' hoặc '-'), tiến hành đổi sang Tiếng Việt:
       + Đổi thành công: cập nhật ngôn ngữ vừa đổi là 'vie'.
-      + Đổi thất bại: cập nhật ngôn ngữ trước đó là '-'.
+      + Đổi thất bại: cập nhật ngôn ngữ trước đó ('us' hoặc '-').
     """
     
     def do_click(xpath, fallback_texts=None):
@@ -108,6 +107,7 @@ def check_and_change_language_to_vi(driver, username):
 
     max_retries = 1
     for attempt in range(max_retries):
+        initial_lang = "-"
         try:
             current_lang = ""
             for _ in range(5):
@@ -118,15 +118,13 @@ def check_and_change_language_to_vi(driver, username):
 
             lang_code = (current_lang or "").strip().lower()
             
-            if lang_code.startswith("en"):
-                update_account_language(username, "us")
-                return True
-            elif lang_code.startswith("vi"):
+            if lang_code.startswith("vi"):
+                print(f"[{username}] Ngôn ngữ hiện tại đã là Tiếng Việt.")
                 update_account_language(username, "vie")
                 return True
             else:
-                initial_lang = "-"
-                print(f"[{username}] Ngôn ngữ hiện tại ({current_lang}) không phải tiếng Anh/tiếng Việt. Bắt đầu đổi sang Tiếng Việt...")
+                initial_lang = "us" if lang_code.startswith("en") else "-"
+                print(f"[{username}] Ngôn ngữ hiện tại ({current_lang or 'không rõ'}) chưa phải Tiếng Việt (bao gồm cả US). Bắt đầu đổi sang Tiếng Việt...")
                 wait_time = random.uniform(10, 30)
                 time.sleep(wait_time)
                 
@@ -183,5 +181,5 @@ def check_and_change_language_to_vi(driver, username):
                 time.sleep(30)
             else:
                 print(f"[{username}] ❌ Thất bại hoàn toàn sau {max_retries} lần thử.")
-                update_account_language(username, "-")
+                update_account_language(username, initial_lang)
                 return False

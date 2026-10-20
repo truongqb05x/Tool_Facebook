@@ -415,7 +415,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             # --- KIỂM TRA TRẠNG THÁI LOGIN TRƯỚC KHI CHẠY ---
             if execution_mode != 6:
                 is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
-                cp_status = check_and_handle_checkpoint(driver, uid, context="Trước khi chạy task", is_mobile=is_mobile)
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Trước khi chạy task", is_mobile=is_mobile, task_config=task_config)
                 if cp_status == "SKIPPED_SOFT_CHECKPOINT":
                     return "SKIPPED_SOFT_CHECKPOINT"
                 elif cp_status == "HARD_CHECKPOINT":
@@ -564,7 +564,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         # --- KIỂM TRA CHECKPOINT SAU KHI THỰC HIỆN LOGIC ---
         if driver and execution_mode != 6:
             is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
-            cp_status = check_and_handle_checkpoint(driver, uid, context="Sau khi chạy task", is_mobile=is_mobile)
+            cp_status = check_and_handle_checkpoint(driver, uid, context="Sau khi chạy task", is_mobile=is_mobile, task_config=task_config)
             if cp_status == "HARD_CHECKPOINT":
                 is_dead = True
                 return False

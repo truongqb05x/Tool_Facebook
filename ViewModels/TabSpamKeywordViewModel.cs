@@ -68,6 +68,20 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
+        private bool _isStopOnCheckpoint;
+        public bool IsStopOnCheckpoint
+        {
+            get => _isStopOnCheckpoint;
+            set { if (_isStopOnCheckpoint != value) { _isStopOnCheckpoint = value; OnPropertyChanged(); } }
+        }
+
+        private int _stopOnCheckpointCount = 1;
+        public int StopOnCheckpointCount
+        {
+            get => _stopOnCheckpointCount;
+            set { if (_stopOnCheckpointCount != value) { _stopOnCheckpointCount = value; OnPropertyChanged(); } }
+        }
+
         public ICommand AddKeywordCommentCommand { get; }
         public ICommand EditKeywordCommentCommand { get; }
         public ICommand DeleteKeywordCommentCommand { get; }
@@ -327,7 +341,9 @@ namespace FPlusClone.ViewModels
                     { "IsResetDcom", IsResetDcom },
                     { "ResetDcomAfter", ResetDcomAfter },
                     { "IsRepeat", IsRepeat },
-                    { "RepeatCount", RepeatCount }
+                    { "RepeatCount", RepeatCount },
+                    { "IsStopOnCheckpoint", IsStopOnCheckpoint },
+                    { "StopOnCheckpointCount", StopOnCheckpointCount }
                 };
                 string json = System.Text.Json.JsonSerializer.Serialize(config);
                 System.IO.File.WriteAllText("spam_keyword_ui_settings.json", json);
@@ -354,6 +370,8 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
                         if (config.TryGetValue("IsRepeat", out v)) IsRepeat = v.GetBoolean();
                         if (config.TryGetValue("RepeatCount", out v)) RepeatCount = v.GetInt32();
+                        if (config.TryGetValue("IsStopOnCheckpoint", out v)) IsStopOnCheckpoint = v.GetBoolean();
+                        if (config.TryGetValue("StopOnCheckpointCount", out v)) StopOnCheckpointCount = v.GetInt32();
                     }
                 }
             }
@@ -415,6 +433,8 @@ namespace FPlusClone.ViewModels
                 SelectedAccountsInfo = accountLines,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
+                IsStopOnCheckpoint = IsStopOnCheckpoint,
+                StopOnCheckpointCount = StopOnCheckpointCount,
                 ProxyMethod = appSettings.ProxyMethod,
                 ProxyList = proxyLines,
                 KiotProxyKey = appSettings.KiotProxyKey ?? "",
@@ -497,6 +517,14 @@ namespace FPlusClone.ViewModels
                                     var mainVm = System.Windows.Application.Current.MainWindow?.DataContext as MainViewModel;
                                     mainVm?.UpdateAccountStatus(uidStr, "Die");
                                 }
+                            }
+
+                            // UI_STOP_TOOL
+                            if (e.Data.Contains("UI_STOP_TOOL"))
+                            {
+                                ExecuteStopTask();
+                                System.Windows.MessageBox.Show($"Đã tạm dừng tiến trình do số tài khoản bị checkpoint đạt giới hạn ({StopOnCheckpointCount})!", "Cảnh báo Checkpoint", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                                return;
                             }
                             
                             var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_PROGRESS_SUCCESS");
