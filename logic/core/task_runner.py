@@ -17,7 +17,8 @@ KIOT_PROXY_LOCK = threading.Lock()
 KIOT_PROXY_CACHE = {}
 
 from utils.helpers import (
-    is_checkpoint, is_soft_checkpoint, safe_url, cleanup_seleniumwire
+    is_checkpoint, is_soft_checkpoint, safe_url, cleanup_seleniumwire,
+    check_and_handle_checkpoint
 )
 from utils.driver_utils import create_driver
 from config import config
@@ -419,27 +420,13 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             # Check status sau khi nạp (hoặc dùng session cũ)
             current_url = safe_url(driver)
             
-            # --- KIỂM TRA TRẠNG THÁI LOGIN ---
-            if execution_mode != 6 and ("checkpoint" in current_url.lower() or is_checkpoint(driver)):
-                if is_soft_checkpoint(driver):
-                    print(f"[{uid}]  Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
-                    driver.get("https://www.facebook.com/")
-                    time.sleep(5)
-                    if is_checkpoint(driver):
-                        print(f"[{uid}]  Vẫn còn CHECKPOINT sau khi Dismiss. Bỏ qua tài khoản, KHÔNG xóa.")
-                        return "SKIPPED_SOFT_CHECKPOINT"
-                    else:
-                        print(f"[{uid}]  Đã vượt CHECKPOINT TẠM THỜI thành công, tiếp tục chạy.")
-                else:
-                    print(f"[{uid}]  PHÁT HIỆN CHECKPOINT CỨNG -> Dừng tài khoản.")
-                    print(f"[{uid}] UI_STATUS|Die")
-                    print(f"[{uid}] UI_REMOVE|{uid}")
-                    try:
-                        from utils.bot_telegram import send_telegram_message
-                        msg = f"🚨 <b>PHÁT HIỆN CHECKPOINT CỨNG</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>\n🔗 <b>URL:</b> {current_url}"
-                        send_telegram_message(msg)
-                    except:
-                        pass
+            # --- KIỂM TRA TRẠNG THÁI LOGIN TRƯỚC KHI CHẠY ---
+            if execution_mode != 6:
+                is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Trước khi chạy task", is_mobile=is_mobile)
+                if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                    return "SKIPPED_SOFT_CHECKPOINT"
+                elif cp_status == "HARD_CHECKPOINT":
                     is_dead = True
                     return False
     
@@ -584,6 +571,17 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
 
         # Call the dispatcher
         res = dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, keyword_list, group_join_list, out_group_mode, out_group_list, page_list, page_comment_mode, delete_page_after_comment, ttc_jobs, ttc_comment_mode, cycle_count, task_config, parts, win_pos, proxy_config, user_agent)
+        
+        # --- KIỂM TRA CHECKPOINT SAU KHI THỰC HIỆN LOGIC ---
+        if driver and execution_mode != 6:
+            is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
+            cp_status = check_and_handle_checkpoint(driver, uid, context="Sau khi chạy task", is_mobile=is_mobile)
+            if cp_status == "HARD_CHECKPOINT":
+                is_dead = True
+                return False
+            elif cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                return "SKIPPED_SOFT_CHECKPOINT"
+
         if type(res) == tuple and len(res) == 3:
             result_val, is_dead, driver = res
             if result_val is not True:
@@ -602,4 +600,3 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 time.sleep(1) # Chờ process giải phóng file
             except: pass
             
-

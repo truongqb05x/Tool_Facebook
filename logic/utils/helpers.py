@@ -126,6 +126,46 @@ def is_soft_checkpoint(driver):
     return False
 
 
+def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False):
+    """
+    Kiểm tra và xử lý toàn diện checkpoint (cả soft và hard).
+    Trả về:
+        - "LIVE": Tài khoản bình thường, không checkpoint
+        - "SOFT_CLEARED": Đã vượt qua soft checkpoint
+        - "SKIPPED_SOFT_CHECKPOINT": Vẫn dính soft checkpoint sau khi Dismiss
+        - "HARD_CHECKPOINT": Checkpoint cứng / die
+    """
+    try:
+        current_url = safe_url(driver)
+        if "checkpoint" in current_url.lower() or is_checkpoint(driver):
+            tag = f"[{context}] " if context else ""
+            if is_soft_checkpoint(driver):
+                print(f"[{uid}] {tag}Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
+                target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
+                driver.get(target_home)
+                time.sleep(5)
+                if is_checkpoint(driver):
+                    print(f"[{uid}] {tag}Vẫn còn CHECKPOINT sau khi Dismiss. Bỏ qua tài khoản, KHÔNG xóa.")
+                    return "SKIPPED_SOFT_CHECKPOINT"
+                else:
+                    print(f"[{uid}] {tag}Đã vượt CHECKPOINT TẠM THỜI thành công, tiếp tục chạy.")
+                    return "SOFT_CLEARED"
+            else:
+                print(f"[{uid}] {tag}🚨 PHÁT HIỆN CHECKPOINT CỨNG -> Dừng tài khoản.")
+                print(f"[{uid}] UI_STATUS|Die")
+                print(f"[{uid}] UI_REMOVE|{uid}")
+                try:
+                    from utils.bot_telegram import send_telegram_message
+                    msg = f"🚨 <b>PHÁT HIỆN CHECKPOINT CỨNG</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>\n📍 <b>Vị trí:</b> {context}\n🔗 <b>URL:</b> {current_url}"
+                    send_telegram_message(msg)
+                except Exception:
+                    pass
+                return "HARD_CHECKPOINT"
+    except Exception as e:
+        print(f"[{uid}] Lỗi khi kiểm tra checkpoint: {e}")
+    return "LIVE"
+
+
 def is_facebook_home(driver):
     """Kiểm tra xem hiện tại có ở trang chủ Facebook không"""
     url = normalize_url(safe_url(driver))

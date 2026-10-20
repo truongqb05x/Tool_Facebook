@@ -5,7 +5,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
 def check_and_change_language_to_vi(driver, username):
-    """Kiểm tra ngôn ngữ, nếu là tiếng Anh thì đổi sang Tiếng Việt. Thử tối đa 3 lần."""
+    """Kiểm tra ngôn ngữ, nếu là tiếng Anh hoặc tiếng Việt thì không cần đổi, nếu còn lại thì đổi sang Tiếng Việt."""
     
     def do_click(xpath, fallback_texts=None):
         end_time = time.time() + 30
@@ -52,9 +52,14 @@ def check_and_change_language_to_vi(driver, username):
     for attempt in range(max_retries):
         try:
             current_lang = driver.execute_script("return document.documentElement.lang;")
+            lang_code = (current_lang or "").strip().lower()
             #print(f"[{username}] [Lần {attempt + 1}/{max_retries}] Ngôn ngữ hiện tại của trang web: {current_lang}")
             
-            if current_lang and current_lang.startswith("en"):
+            if lang_code.startswith("en") or lang_code.startswith("vi"):
+                #print(f"[{username}] Trang web đã là Tiếng Anh hoặc Tiếng Việt ({current_lang}), không cần đổi.")
+                return True
+            else:
+                print(f"[{username}] Ngôn ngữ hiện tại ({current_lang}) không phải tiếng Anh/tiếng Việt. Bắt đầu đổi sang Tiếng Việt...")
                 wait_time = random.uniform(10, 30)
                 #print(f"[{username}] Đợi {wait_time:.1f}s trước khi đổi ngôn ngữ để trang load hoàn toàn...")
                 time.sleep(wait_time)
@@ -79,13 +84,13 @@ def check_and_change_language_to_vi(driver, username):
                     #print(f"[{username}] Đang đợi trang web tải lại (tối đa 30s) để xác nhận...")
                     try:
                         WebDriverWait(driver, 30).until(
-                            lambda d: d.execute_script("return document.documentElement.lang;") and d.execute_script("return document.documentElement.lang;").startswith("vi")
+                            lambda d: (d.execute_script("return document.documentElement.lang;") or "").strip().lower().startswith("vi")
                         )
                         print(f"[{username}] Đổi ngôn ngữ thành công!")
                         return True
                     except Exception:
                         final_lang = driver.execute_script("return document.documentElement.lang;")
-                        if final_lang and final_lang.startswith("vi"):
+                        if final_lang and final_lang.strip().lower().startswith("vi"):
                             print(f"[{username}] Đổi ngôn ngữ thành công!")
                             return True
                         else:
@@ -102,13 +107,6 @@ def check_and_change_language_to_vi(driver, username):
                     else:
                         print(f"[{username}] ❌ Đã thử {max_retries} lần nhưng không đổi được ngôn ngữ.")
                         return False
-                        
-            elif current_lang and current_lang.startswith("vi"):
-                #print(f"[{username}] Trang web đã là Tiếng Việt, không cần đổi.")
-                return True
-            else:
-                print(f"[{username}] Ngôn ngữ không phải tiếng Anh ({current_lang}), bỏ qua bước đổi.")
-                return True
                 
         except Exception as ex:
             print(f"[{username}] ⚠️ Lỗi khi thao tác đổi ngôn ngữ (Lần {attempt+1}): {ex}")

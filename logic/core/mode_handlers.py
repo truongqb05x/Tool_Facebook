@@ -1,7 +1,10 @@
 import time
 import random
 import os
-from utils.helpers import safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire
+from utils.helpers import (
+    safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire,
+    check_and_handle_checkpoint
+)
 from utils.driver_utils import create_driver
 from config import config
 from utils.locks import FILE_LOCK
@@ -36,15 +39,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
     if execution_mode == 3:
         #print(f"[{uid}] MODE 3: Tiến hành nuôi tài khoản trong {warmup_time_sec} giây...")
         warm_up_account(driver, uid, warmup_time=warmup_time_sec, cfg=task_config)
-        
-
-                
+    
         print(f"[{uid}] Nuôi tài khoản hoàn tất.")
         print(f"[{uid}] UI_PROGRESS_SUCCESS")
         return True
 
     if execution_mode == 4:
-        print(f"[{uid}]  MODE 4: Spam Comment Keyword...")
         if not keyword_list:
             print(f"[{uid}]  Không có danh sách keyword.")
             return False
@@ -65,6 +65,10 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 success_count += 1
                 print(f"[{uid}]  Đã hoàn thành {success_count}/{max_comments} comment keyword.")
                 print(f"[{uid}] UI_PROGRESS_SUCCESS")
+            else:
+                if is_checkpoint(driver):
+                    check_and_handle_checkpoint(driver, uid, context="Mode 4 - Keyword", is_mobile=False)
+                    return False
             
             if success_count >= max_comments: break
             time.sleep(random.randint(15, 30))
@@ -125,21 +129,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                         time.sleep(5)
                         
                         # Check checkpoint và login giống như lúc mở tab
-                        current_url = safe_url(driver)
-                        if "checkpoint" in current_url.lower() or is_checkpoint(driver):
-                            if is_soft_checkpoint(driver):
-                                print(f"[{uid}]  Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
-                                driver.get(target_home)
-                                time.sleep(5)
-                                if is_checkpoint(driver):
-                                    print(f"[{uid}]  Vẫn còn CHECKPOINT. Bỏ qua tài khoản.")
-                                    return "SKIPPED_SOFT_CHECKPOINT"
-                            else:
-                                print(f"[{uid}]  PHÁT HIỆN CHECKPOINT CỨNG -> Dừng tài khoản.")
-                                print(f"[{uid}] UI_STATUS|Die")
-                                print(f"[{uid}] UI_REMOVE|{uid}")
-                                is_dead = True
-                                return False
+                        cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Sau khi khởi tạo lại driver", is_mobile=is_mobile)
+                        if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                            return "SKIPPED_SOFT_CHECKPOINT"
+                        elif cp_status == "HARD_CHECKPOINT":
+                            is_dead = True
+                            return False
                                 
                         if not verify_uid(driver, uid):
                             driver.get(f"{target_home}me")
@@ -173,21 +168,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 time.sleep(5)
                 
                 # Check checkpoint và login giống như lúc mở tab
-                current_url = safe_url(driver)
-                if "checkpoint" in current_url.lower() or is_checkpoint(driver):
-                    if is_soft_checkpoint(driver):
-                        print(f"[{uid}]  Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
-                        driver.get(target_home)
-                        time.sleep(5)
-                        if is_checkpoint(driver):
-                            print(f"[{uid}]  Vẫn còn CHECKPOINT. Bỏ qua tài khoản.")
-                            return "SKIPPED_SOFT_CHECKPOINT"
-                    else:
-                        print(f"[{uid}]  PHÁT HIỆN CHECKPOINT CỨNG -> Dừng tài khoản.")
-                        print(f"[{uid}] UI_STATUS|Die")
-                        print(f"[{uid}] UI_REMOVE|{uid}")
-                        is_dead = True
-                        return False
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Sau khi khởi tạo lại driver (exception)", is_mobile=is_mobile)
+                if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                    return "SKIPPED_SOFT_CHECKPOINT"
+                elif cp_status == "HARD_CHECKPOINT":
+                    is_dead = True
+                    return False
                         
                 if not verify_uid(driver, uid):
                     driver.get(f"{target_home}me")
@@ -204,10 +190,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 d_min = task_config.get("DelayAccountMin", 5) if task_config else 5
                 d_max = task_config.get("DelayAccountMax", 10) if task_config else 10
                 delay = random.randint(min(d_min, d_max), max(d_min, d_max))
-                #print(f"[{uid}]  Nghỉ {delay}s trước khi chuyển sang nhóm tiếp theo...")
                 time.sleep(delay)
         
-        #print(f"[{uid}]  MODE 5: Hoàn thành danh sách tham gia nhóm.")
         return True
 
     if execution_mode == 7:
@@ -275,6 +259,9 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 else:
                     print(f"[{uid}]  Giữ lại page '{page_id}' trong file (không xóa).")
             else:
+                if is_checkpoint(driver):
+                    check_and_handle_checkpoint(driver, uid, context="Mode 8 - Comment Page", is_mobile=False)
+                    return False
                 print(f"[{uid}]  Không comment được page: {page_id}. Thử page tiếp theo.")
 
             if success_count >= max_comments:
@@ -361,6 +348,9 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 success_count += 1
                 print(f"[{uid}]  Comment thành công TTC Job: {job_id}")
             else:
+                if is_checkpoint(driver):
+                    check_and_handle_checkpoint(driver, uid, context="Mode 9 - TTC Job", is_mobile=False)
+                    return False
                 print(f"[{uid}]  Không comment được TTC Job: {job_id}.")
             
             if success_count >= max_comments:
@@ -439,6 +429,10 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             do_change_2fa(driver, uid, password, fa2_secret)
             time.sleep(random.randint(3, 5))
             
+        if is_checkpoint(driver):
+            check_and_handle_checkpoint(driver, uid, context="Mode 10 - Sau khi đổi info", is_mobile=False)
+            return False
+
         if result:
             print(f"[{uid}] UI_PROGRESS_SUCCESS")
         return result
@@ -632,6 +626,10 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 
                 break
             else:
+                if is_checkpoint(driver):
+                    check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", is_mobile=is_mobile)
+                    is_dead = True
+                    return False, is_dead, driver
                 retry_group_count += 1
                 print(f"[{uid}]  Thử sang group khác ({retry_group_count}/5)...")
         
