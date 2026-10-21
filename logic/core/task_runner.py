@@ -375,6 +375,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                                     find_email_otp_modal_elements,
                                     find_check_other_device_modal
                                 )
+                                from utils.funcapcha import is_facebook_security_checkpoint
+
                                 modal_err = check_is_wrong_credentials_modal(driver)
                                 if modal_err:
                                     fail_reason = f"Sai thông tin: {modal_err}"

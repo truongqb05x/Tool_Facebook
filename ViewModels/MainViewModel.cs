@@ -1044,7 +1044,7 @@ namespace FPlusClone.ViewModels
                 ProgressTotal = selected.Count;
                 ProgressCurrent = selected.Count > 0 ? 1 : 0;
                 string modeDesc = runMode == "m" ? "m.facebook.com (Mobile)" : "www.facebook.com (Desktop)";
-                ProgressMessage = $"Đang đăng nhập ({modeDesc})...";
+                ProgressMessage = $"Đang đăng nhập...";
 
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string logicDir = Path.Combine(baseDir, "Logic");

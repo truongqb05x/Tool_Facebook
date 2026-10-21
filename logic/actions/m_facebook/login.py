@@ -730,7 +730,170 @@ def check_is_wrong_credentials_modal(driver):
 
     except Exception:
         pass
+def find_suspect_automated_behavior_modal(driver):
+    """
+    Kiểm tra và tìm nút Dismiss trên modal cảnh báo hành vi tự động:
+    'We suspect automated behavior on your account'
+    Hỗ trợ chuẩn xác 100% mọi ngôn ngữ (Tiếng Anh, Tiếng Việt, Tây Ban Nha, Bồ Đào Nha, Pháp, Nga, Đức, v.v.):
+    - Tìm theo class HTML đặc trưng của Facebook:
+      div._857a button, //div[contains(@class, '_857a')]//button
+      hoặc button thuộc container chứa class _856_ / _8579 / _55wo
+    - Tìm theo attribute value hoặc text: 'Dismiss', 'Bỏ qua', 'Descartar', 'Ignorar', 'Закрыть',...
+    - Nhận diện text cảnh báo hành vi tự động đa ngôn ngữ.
+    Trả về WebElement của nút Dismiss nếu tìm thấy, ngược lại None.
+    """
+    try:
+        driver.switch_to.default_content()
+
+        # 1. Danh sách selector nút Dismiss tối ưu độc lập ngôn ngữ (qua class _857a đặc trưng)
+        # và kết hợp đa ngôn ngữ
+        dismiss_selectors = [
+            # Selector cấu trúc class Facebook m-basic/touch (độc lập 100% ngôn ngữ)
+            "div._857a button",
+            "._857a button",
+            "//div[contains(@class, '_857a')]//button",
+            "//div[contains(@class, '_856_') or contains(@class, '_8579')]/ancestor::div[contains(@class, '_55wo') or contains(@class, '_56bf')]//button",
+            "//div[contains(@class, '_857a')]//*[@role='button']",
+
+            # Selector theo text / value đa ngôn ngữ
+            "//button[@value='Dismiss' or contains(translate(@value, 'DISMISS', 'dismiss'), 'dismiss')]",
+            "//button[contains(translate(., 'DISMISS', 'dismiss'), 'dismiss')]",
+            "//button[@value='Bỏ qua' or contains(., 'Bỏ qua') or contains(., 'Đóng')]",
+            "//button[contains(translate(., 'DESCARTAR', 'descartar'), 'descartar') or contains(., 'Dispensar') or contains(., 'Ignorer') or contains(., 'Закрыть') or contains(., 'Пропустить') or contains(., 'Verwerfen') or contains(., 'Abaikan') or contains(., '忽略') or contains(., '閉じる') or contains(., '닫기')]",
+            "//button[contains(@class, '_54k8') and (@type='submit') and (contains(., 'Dismiss') or contains(., 'Bỏ qua') or contains(@value, 'Dismiss'))]"
+        ]
+
+        for sel in dismiss_selectors:
+            try:
+                if sel.startswith("//"):
+                    found = driver.find_elements(By.XPATH, sel)
+                else:
+                    found = driver.find_elements(By.CSS_SELECTOR, sel)
+                for btn in found:
+                    if btn.is_displayed():
+                        return btn
+            except Exception:
+                pass
+
+        # 2. Quét nội dung trang kiểm tra từ khóa cảnh báo hành vi tự động đa ngôn ngữ
+        page_text = ""
+        try:
+            body = driver.find_element(By.TAG_NAME, "body")
+            page_text = (body.text or "").lower()
+        except Exception:
+            pass
+
+        automated_keywords = [
+            "automated behavior", "suspect automated behavior",
+            "hành vi tự động", "nghi ngờ hành vi tự động",
+            "comportamiento automatizado", "actividad automatizada",
+            "comportamento automatizado", "atividade automatizada",
+            "comportement automatisé",
+            "автоматизированные действия", "подозрение на автоматизированные",
+            "automatisiertes verhalten",
+            "perilaku otomatis",
+            "سلوك آلي",
+            "自动行为", "自动化行为",
+            "自動化された動作", "自動アクティビティ",
+            "자동화된 동작"
+        ]
+
+        if any(kw in page_text for kw in automated_keywords):
+            cand_btns = driver.find_elements(
+                By.XPATH,
+                "//div[contains(@class, '_55wo') or contains(@class, '_56bf')]//button[@type='submit' or @data-sigil='touchable' or contains(@class, '_54k8')]"
+            )
+            for b in cand_btns:
+                if b.is_displayed():
+                    return b
+
+    except Exception:
+        pass
     return None
+
+
+def handle_save_device_flow(driver, uid="", flow_type="0") -> bool:
+    """
+    Xử lý khi URL chuyển đến https://m.facebook.com/login/save-device/ hoặc xuất hiện modal
+    cảnh báo hành vi tự động ('We suspect automated behavior on your account'):
+    1. Kiểm tra URL hoặc sự tồn tại của modal cảnh báo.
+    2. Bấm nút Dismiss đa ngôn ngữ nếu có cảnh báo.
+    3. Xử lý màn hình lưu thông tin đăng nhập / thiết bị (OK / Lúc khác / Not now).
+    4. Tự động chuyển tiếp vào trang chủ https://m.facebook.com/ khi đã có cookie xác thực.
+    """
+    try:
+        curr_url = (driver.current_url or "").lower()
+        is_save_device = "save-device" in curr_url or "save_device" in curr_url
+
+        # 1. Kiểm tra modal cảnh báo hành vi tự động
+        dismiss_btn = find_suspect_automated_behavior_modal(driver)
+        if dismiss_btn:
+            print(f"[Thread-{flow_type}] [{uid}] ⚠️ Phát hiện modal cảnh báo hành vi tự động ('We suspect automated behavior on your account')!")
+            print(f"[Thread-{flow_type}] [{uid}] 👉 Đang nhấn nút Dismiss (Bỏ qua cảnh báo)...")
+            click_bloks_button(driver, dismiss_btn, name="Dismiss Automated Behavior")
+            time.sleep(2.5)
+
+            # Thử lại nếu modal vẫn còn chưa đóng
+            recheck_btn = find_suspect_automated_behavior_modal(driver)
+            if recheck_btn:
+                try:
+                    driver.execute_script("arguments[0].click();", recheck_btn)
+                    time.sleep(1.5)
+                except Exception:
+                    pass
+
+            curr_url = (driver.current_url or "").lower()
+            is_save_device = "save-device" in curr_url or "save_device" in curr_url
+
+        # 2. Nếu đang ở trang save-device
+        if is_save_device:
+            print(f"[Thread-{flow_type}] [{uid}] 📱 Đang ở màn hình /login/save-device/...")
+            time.sleep(1)
+
+            # Tìm nút OK hoặc Lúc khác / Not Now trên save-device
+            save_device_selectors = [
+                "//button[@value='OK' or @name='ok' or contains(translate(., 'OK', 'ok'), 'ok') or contains(., 'Lưu')]",
+                "//input[@type='submit' and (@value='OK' or contains(@value, 'OK') or contains(@value, 'Lưu'))]",
+                "//button[@type='submit' and not(contains(@value, 'Cancel')) and not(contains(@value, 'Dismiss'))]",
+                "//a[contains(@href, 'save-device') or contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác') or contains(., 'Để sau')]",
+                "//button[contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác')]"
+            ]
+
+            for sel in save_device_selectors:
+                try:
+                    btns = driver.find_elements(By.XPATH, sel)
+                    clicked = False
+                    for b in btns:
+                        if b.is_displayed():
+                            click_bloks_button(driver, b, name="Save Device Action")
+                            clicked = True
+                            time.sleep(2)
+                            break
+                    if clicked:
+                        break
+                except Exception:
+                    pass
+
+            # 3. Nếu cookie c_user đã xuất hiện mà vẫn còn ở URL save-device -> navigate thẳng vào trang chủ
+            try:
+                cookies = driver.get_cookies()
+                has_c_user = any(c.get("name") == "c_user" for c in cookies)
+                if has_c_user and ("save-device" in (driver.current_url or "").lower()):
+                    print(f"[Thread-{flow_type}] [{uid}] 👉 Đã có cookie c_user, điều hướng vào trang chủ https://m.facebook.com/...")
+                    driver.get("https://m.facebook.com/")
+                    time.sleep(2)
+            except Exception:
+                pass
+
+            return True
+
+        if dismiss_btn:
+            return True
+
+    except Exception as e:
+        print(f"[Thread-{flow_type}] [{uid}] Lỗi xử lý save-device/automated behavior modal: {e}")
+
+    return False
 
 
 def check_is_logged_in(driver, uid):
@@ -839,6 +1002,8 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
     start_check = time.time()
     while time.time() - start_check < 6:
         time.sleep(1.5)
+        if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
+            time.sleep(1)
         if check_is_logged_in(driver, uid):
             logged_in = True
             break
@@ -929,6 +1094,13 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                         print(f"[Thread-{flow_type}] [{uid}] ❌ Lỗi đăng nhập: {modal_err}")
                         return False
 
+                    # 0. Kiểm tra /login/save-device/ và cảnh báo hành vi tự động (Automated behavior modal)
+                    if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
+                        time.sleep(1.5)
+                        if check_is_logged_in(driver, uid):
+                            logged_in = True
+                            break
+
                     # 1. Arkose FunCaptcha Checkpoint
                     if is_facebook_security_checkpoint(driver):
                         print(f"[Thread-{flow_type}] [{uid}] 🛡️ Phát hiện màn hình bảo mật Arkose FunCaptcha!")
@@ -939,6 +1111,8 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                             # Kiểm tra xem có chuyển tiếp sang Email OTP hay Check other device không
                             for _ in range(8):
                                 time.sleep(1)
+                                if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
+                                    time.sleep(1)
                                 if check_is_logged_in(driver, uid):
                                     logged_in = True
                                     break
@@ -1007,6 +1181,8 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                 start_login_wait = time.time()
                 while time.time() - start_login_wait < 20:
                     time.sleep(1.5)
+                    if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
+                        time.sleep(1)
                     if check_is_logged_in(driver, uid):
                         logged_in = True
                         break

@@ -3,6 +3,7 @@ import random
 import requests
 import json
 import os
+import shutil
 
 from seleniumwire import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -111,16 +112,157 @@ def is_image_disabled(disable_image_param=None):
     return False
 
 
+def _enable_developer_mode_in_profile(user_data_dir):
+    """Bật developer mode trong Chrome Preferences để Chrome chấp nhận unpacked extension.
+    Phải gọi TRƯỚC khi khởi động driver.
+    """
+    if not user_data_dir:
+        return
+    prefs_path = os.path.join(user_data_dir, "Default", "Preferences")
+    if not os.path.exists(prefs_path):
+        return
+    try:
+        with open(prefs_path, "r", encoding="utf-8") as f:
+            prefs = json.load(f)
+        ext_ui = prefs.setdefault("extensions", {}).setdefault("ui", {})
+        if not ext_ui.get("developer_mode", False):
+            ext_ui["developer_mode"] = True
+            with open(prefs_path, "w", encoding="utf-8") as f:
+                json.dump(prefs, f, separators=(",", ":"))
+    except Exception:
+        pass
+
+
+def _clean_stale_lock_files(user_data_dir):
+    """Xóa các file lock hoặc DevToolsActivePort cũ có thể khiến ChromeDriver báo Chrome crashed."""
+    if not user_data_dir or not os.path.exists(user_data_dir):
+        return
+    for fname in ["DevToolsActivePort", "SingletonLock", "SingletonCookie", "SingletonSocket"]:
+        target = os.path.join(user_data_dir, fname)
+        if os.path.exists(target):
+            try:
+                os.remove(target)
+            except Exception:
+                pass
+
+
+def _sanitize_profile_for_downgrade(user_data_dir):
+    """
+    Nếu profile từng được mở bởi phiên bản Chrome cao hơn (ví dụ Chrome 155),
+    các file schema mới trong Default/ sẽ khiến Chrome 141 crash ngay khi khởi động.
+    Hàm này kiểm tra và tự động dọn dẹp các cache/schema không tương thích để Chrome 141 mở an toàn.
+    """
+    if not user_data_dir or not os.path.exists(user_data_dir):
+        return
+    last_ver_file = os.path.join(user_data_dir, "Last Version")
+    if os.path.exists(last_ver_file):
+        try:
+            with open(last_ver_file, "r", encoding="utf-8", errors="ignore") as f:
+                last_ver_str = f.read().strip()
+            major_ver = int(last_ver_str.split(".")[0]) if "." in last_ver_str else 0
+            if major_ver > 141:
+                default_dir = os.path.join(user_data_dir, "Default")
+                if os.path.exists(default_dir):
+                    conflict_items = [
+                        "Affiliation Database", "Affiliation Database-journal",
+                        "Account Web Data", "Account Web Data-journal",
+                        "Web Data", "Web Data-journal",
+                        "History", "History-journal",
+                        "Login Data", "Login Data-journal",
+                        "Top Sites", "Top Sites-journal",
+                        "Favicons", "Favicons-journal",
+                        "Shortcuts", "Shortcuts-journal",
+                        "DawnGraphiteCache", "DawnWebGPUCache", "GPUCache"
+                    ]
+                    for item in conflict_items:
+                        p = os.path.join(default_dir, item)
+                        if os.path.exists(p):
+                            try:
+                                if os.path.isdir(p):
+                                    shutil.rmtree(p, ignore_errors=True)
+                                else:
+                                    os.remove(p)
+                            except Exception:
+                                pass
+                with open(last_ver_file, "w", encoding="utf-8") as f:
+                    f.write("141.0.7390.122")
+        except Exception:
+            pass
+
+
+
+def _resolve_resource_path(relative_or_abs_path):
+    """Tìm đường dẫn tệp tài nguyên, hỗ trợ cả đường dẫn tương đối và tuyệt đối."""
+    if not relative_or_abs_path:
+        return None
+    if os.path.isabs(relative_or_abs_path) and os.path.exists(relative_or_abs_path):
+        return os.path.abspath(relative_or_abs_path)
+    base_proj_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tool_root = os.path.dirname(base_proj_dir)
+    candidates = [
+        os.path.join(base_proj_dir, relative_or_abs_path),
+        os.path.join(os.getcwd(), relative_or_abs_path),
+        os.path.join(tool_root, relative_or_abs_path),
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return os.path.abspath(c)
+    return None
+
+
+def _find_extension_paths(base_proj_dir):
+    """Tìm đường dẫn unpacked extension và .crx file."""
+    ext_unpacked_candidates = [
+        r"D:\facebook\Tools\Tool_Facebook\Logic\extensions\omocaptcha",
+        os.path.join(base_proj_dir, "extensions", "omocaptcha"),
+        os.path.join(os.getcwd(), "Logic", "extensions", "omocaptcha"),
+        os.path.join(os.getcwd(), "extensions", "omocaptcha"),
+    ]
+    crx_candidates = [
+        r"D:\facebook\Tools\Tool_Facebook\Logic\extensions\omocaptcha.crx",
+        os.path.join(base_proj_dir, "extensions", "omocaptcha.crx"),
+        os.path.join(os.getcwd(), "Logic", "extensions", "omocaptcha.crx"),
+        os.path.join(os.getcwd(), "extensions", "omocaptcha.crx"),
+    ]
+    unpacked = None
+    for ep in ext_unpacked_candidates:
+        if os.path.exists(ep) and os.path.exists(os.path.join(ep, "manifest.json")):
+            unpacked = os.path.abspath(ep)
+            break
+    crx = None
+    for cp in crx_candidates:
+        if os.path.exists(cp):
+            crx = os.path.abspath(cp)
+            break
+    return unpacked, crx
+
+
 def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
     chrome_options = Options()
+    
+    # Cấu hình Chrome Binary tùy chỉnh nếu có (ví dụ Chrome 141 Portable)
+    chrome_bin_cfg = getattr(config, 'CHROME_BINARY_PATH', None)
+    resolved_bin = _resolve_resource_path(chrome_bin_cfg)
+    if resolved_bin:
+        chrome_options.binary_location = resolved_bin
+
+    chrome_options.add_argument("--enable-logging")
+    chrome_options.add_argument("--v=1")
+    chrome_options.add_argument("--no-sandbox")
+    chrome_options.add_argument("--disable-dev-shm-usage")
+    
     if user_data_dir:
+        _clean_stale_lock_files(user_data_dir)
+        _sanitize_profile_for_downgrade(user_data_dir)
         chrome_options.add_argument(f"--user-data-dir={user_data_dir}")
         chrome_options.add_argument("--profile-directory=Default")
+        # Bật developer mode trong profile để Chrome chấp nhận --load-extension
+        _enable_developer_mode_in_profile(user_data_dir)
 
     chrome_options.page_load_strategy = "eager"
     chrome_options.add_argument("--disable-blink-features=AutomationControlled")
     chrome_options.add_argument("--disable-notifications")
-    
+
     # Cấu hình cửa sổ thu nhỏ & vị trí nếu có
     if window_pos:
         x, y, w, h = window_pos
@@ -129,17 +271,29 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
     else:
         chrome_options.add_argument("--start-maximized")
 
-    # Tự động nạp Extension OMOCaptcha nếu có trong dự án
+    # ===== NẠP EXTENSION OMOCAPTCHA =====
+    # Dùng --load-extension với thư mục unpacked — cách duy nhất đảm bảo extension chạy
+    # LUẦU Ý: add_extension() với .crx không có signature sẽ bị Chrome unpack nhưng không activate
     base_proj_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ext_candidates = [
-        os.path.join(base_proj_dir, "extensions", "omocaptcha"),
-        os.path.join(os.getcwd(), "Logic", "extensions", "omocaptcha"),
-        os.path.join(os.getcwd(), "extensions", "omocaptcha"),
-    ]
-    for ep in ext_candidates:
-        if os.path.exists(ep) and os.path.exists(os.path.join(ep, "manifest.json")):
-            chrome_options.add_argument(f"--load-extension={ep}")
-            break
+    unpacked_path, _ = _find_extension_paths(base_proj_dir)
+    print("Extension path:", repr(unpacked_path))
+
+    if unpacked_path:
+        manifest_path = os.path.join(unpacked_path, "manifest.json")
+
+        print("Manifest exists:", os.path.isfile(manifest_path))
+
+        if os.path.isfile(manifest_path):
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+
+            print("Extension name:", manifest.get("name"))
+            print("Extension version:", manifest.get("version"))
+            print("Manifest version:", manifest.get("manifest_version"))
+    if unpacked_path:
+        chrome_options.add_argument(f"--load-extension={unpacked_path}")
+        print("Chrome load-extension argument added.")
+        print("Chrome options:", chrome_options.arguments)
 
     # ===== USER AGENT =====
     if user_agent:
@@ -165,7 +319,13 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
         images_val = 2 # 2: Block
     else:
         images_val = 1 # 1: Allow
-    
+
+    # QUAN TRỌNG: loại bỏ --enable-automation để Chrome không ngầm tắt extensions
+    # ChromeDriver tự động thêm --enable-automation, flag này trigger --disable-extensions bên trong Chrome
+    # Dẫn đến --load-extension và add_extension() đều bị bỏ qua hoàn toàn
+    chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
+    chrome_options.add_experimental_option("useAutomationExtension", False)
+
     prefs = {
         "profile.managed_default_content_settings.images": images_val,
         "profile.default_content_setting_values.images": images_val,
@@ -184,13 +344,9 @@ def get_service():
     global _resolved_driver_path
     
     manual_path = getattr(config, 'CHROMEDRIVER_PATH', None)
-    if manual_path:
-        if not os.path.isabs(manual_path):
-            project_root = os.getcwd()
-            manual_path = os.path.join(project_root, manual_path)
-            
-        if os.path.exists(manual_path):
-            return Service(executable_path=manual_path)
+    resolved_driver = _resolve_resource_path(manual_path)
+    if resolved_driver:
+        return Service(executable_path=resolved_driver)
             
     with _driver_path_lock:
         if _resolved_driver_path is None:
@@ -251,5 +407,8 @@ def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_a
             print("!"*50 + "\n")
         raise e
     except Exception as e:
-        print(f"❌ Lỗi khởi tạo driver: {e}")
+        try:
+            print(f"[ERROR] Lỗi khởi tạo driver: {e}")
+        except Exception:
+            pass
         raise e

@@ -12,9 +12,9 @@ PROFILE_DIR = "profiles"
 
 
 # --- DRIVER & RESOURCE CONFIG ---
-# Trỏ thủ công đến file chromedriver.exe nếu bản tự động tải về bị lỗi [WinError 193] trên VPS
-# Ví dụ: CHROMEDRIVER_PATH = r"C:\path\to\chromedriver.exe"
-CHROMEDRIVER_PATH = "resources/chromedriver.exe" 
+# Cấu hình Chrome Binary v141 & ChromeDriver v141
+CHROME_BINARY_PATH = "resources/chrome_141/chrome-win64/chrome.exe"
+CHROMEDRIVER_PATH = "resources/chrome_141/chromedriver-win64/chromedriver.exe" 
 
 # Ẩn các cảnh báo về thiếu file proxy/useragent nếu đặt là False
 RESOURCE_LOGGING = False
