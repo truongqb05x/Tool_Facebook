@@ -396,7 +396,7 @@
                                 <MenuItem Header="Check &amp; info"/>
                                 <Separator/>
                                 <MenuItem Header="View in Chrome" Command="{Binding ViewInChromeCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
-                                <MenuItem Header="Login with User|Pass"/>
+                                <MenuItem Header="Login with User|Pass" Command="{Binding LoginUserPassCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
                                 <MenuItem Header="Copy">
                                     <MenuItem Header="Copy UID" Command="{Binding CopyAccountsCommand}">
                                         <MenuItem.CommandParameter>

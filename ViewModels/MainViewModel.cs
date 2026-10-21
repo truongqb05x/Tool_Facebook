@@ -176,6 +176,7 @@ namespace FPlusClone.ViewModels
         public ICommand ShowSettingsCommand { get; }
         public ICommand LoginChromeCommand { get; }
         public ICommand ViewInChromeCommand { get; }
+        public ICommand LoginUserPassCommand { get; }
 
         private bool _isShowingDeletedAccounts;
         public bool IsShowingDeletedAccounts
@@ -292,6 +293,32 @@ namespace FPlusClone.ViewModels
             ViewInChromeCommand = new RelayCommand(obj =>
             {
                 RunPythonScript("6", obj as IList);
+            });
+
+            LoginUserPassCommand = new RelayCommand(obj =>
+            {
+                var selected = (obj as IList)?.Cast<FacebookAccount>().ToList() ?? new List<FacebookAccount>();
+                if (selected.Count == 0)
+                {
+                    selected = Accounts.Where(a => a.IsSelected).ToList();
+                    if (selected.Count == 0)
+                    {
+                        System.Windows.MessageBox.Show("Vui lòng chọn ít nhất một tài khoản.", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                        return;
+                    }
+                }
+
+                var dialog = new Views.LoginUserPassWindow(selected.Count)
+                {
+                    Owner = System.Windows.Application.Current.MainWindow
+                };
+
+                if (dialog.ShowDialog() == true)
+                {
+                    int threads = dialog.Threads;
+                    string mode = dialog.RunMode;
+                    RunLoginUserPass(selected, threads, mode);
+                }
             });
 
             SelectTabCommand = new RelayCommand(obj =>
@@ -740,6 +767,8 @@ namespace FPlusClone.ViewModels
             SaveAccounts();
         }
 
+
+
         /// <summary>
         /// Lưu danh sách tài khoản bị xóa vào file backup riêng (append, không ghi đè).
         /// Mỗi bản ghi kèm thời điểm xóa và lý do để dễ khôi phục.
@@ -1002,6 +1031,181 @@ namespace FPlusClone.ViewModels
             finally
             {
                 IsLoading = false;
+            }
+        }
+
+        private void RunLoginUserPass(List<FacebookAccount> selected, int threads, string runMode)
+        {
+            if (selected == null || selected.Count == 0) return;
+
+            try
+            {
+                IsLoading = true;
+                ProgressTotal = selected.Count;
+                ProgressCurrent = selected.Count > 0 ? 1 : 0;
+                string modeDesc = runMode == "m" ? "m.facebook.com (Mobile)" : "www.facebook.com (Desktop)";
+                ProgressMessage = $"Đang đăng nhập ({modeDesc})...";
+
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string logicDir = Path.Combine(baseDir, "Logic");
+                if (!File.Exists(Path.Combine(logicDir, "main.py")))
+                {
+                    logicDir = Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\Logic"));
+                }
+                string resourcesDir = Path.Combine(logicDir, "resources");
+                if (!Directory.Exists(resourcesDir)) Directory.CreateDirectory(resourcesDir);
+
+                // --- PROXY ASSIGNMENT LOGIC (Giống ViewInChrome / Line 398) ---
+                var settings = Views.SettingsViewModel.Load();
+                var proxyList = settings.ProxyList?.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList() ?? new List<string>();
+                Random rnd = new Random();
+                bool needSave = false;
+
+                foreach (var acc in selected)
+                {
+                    if (string.IsNullOrEmpty(acc.Proxy))
+                    {
+                        if (settings.ProxyMethod == 1 && proxyList.Count > 0)
+                        {
+                            acc.Proxy = proxyList[rnd.Next(proxyList.Count)];
+                            needSave = true;
+                        }
+                        else if (settings.ProxyMethod == 2 && !string.IsNullOrEmpty(settings.KiotProxyKey))
+                        {
+                            acc.Proxy = settings.KiotProxyKey;
+                            needSave = true;
+                        }
+                    }
+                }
+
+                if (needSave)
+                {
+                    SaveAccounts();
+                    System.Windows.Application.Current.Dispatcher.Invoke(() => ItemsView?.Refresh());
+                }
+                // -------------------------------------------------------------
+
+                string cookieFile = Path.Combine(resourcesDir, "account.txt");
+                var accountLines = new List<string>();
+                var sb = new StringBuilder();
+                foreach (var acc in selected)
+                {
+                    string accStr = FormatAccountSimple(acc, "Full");
+                    sb.AppendLine(accStr);
+                    accountLines.Add(accStr);
+                }
+                File.WriteAllText(cookieFile, sb.ToString());
+
+                var fullConfig = new
+                {
+                    SelectedAccounts = selected.Select(a => a.Uid).ToList(),
+                    SelectedAccountsInfo = accountLines,
+                    ProxyMethod = settings.ProxyMethod,
+                    ProxyList = proxyList,
+                    KiotProxyKey = settings.KiotProxyKey ?? "",
+                    ProfilePath = settings.ProfilePath ?? "",
+                    DisableImageLoad = settings.DisableImageLoad,
+                    IsResetDcom = false,
+                    ResetDcomAfter = 2,
+                    MaxThreads = threads,
+                    LoginMode = runMode,
+                    IsMobileFacebook = (runMode == "m")
+                };
+                string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
+                string configPath = Path.Combine(logicDir, "login_user_pass_config.json");
+                File.WriteAllText(configPath, jsonConfig);
+
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "python",
+                    Arguments = "-u main.py login_user_pass login_user_pass_config.json",
+                    WorkingDirectory = logicDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
+                };
+                psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+
+                var proc = new System.Diagnostics.Process { StartInfo = psi, EnableRaisingEvents = true };
+
+                proc.OutputDataReceived += (s, e) =>
+                {
+                    if (!string.IsNullOrEmpty(e.Data))
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            Log(e.Data);
+
+                            var matchProgress = System.Text.RegularExpressions.Regex.Match(e.Data, @"UI_PROGRESS\|(\d+)\|(\d+)");
+                            if (matchProgress.Success)
+                            {
+                                if (int.TryParse(matchProgress.Groups[1].Value, out int curr))
+                                    ProgressCurrent = curr;
+                                if (int.TryParse(matchProgress.Groups[2].Value, out int total))
+                                    ProgressTotal = total;
+                            }
+
+                            var match = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_STATUS\|([a-zA-Z0-9_\s]+)");
+                            if (match.Success)
+                            {
+                                string uidStr = match.Groups[1].Value.Trim();
+                                string status = match.Groups[2].Value.Trim();
+                                UpdateAccountStatus(uidStr, status);
+                                ItemsView?.Refresh();
+                            }
+
+                            var matchNote = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_NOTE\|(.*)");
+                            if (matchNote.Success)
+                            {
+                                string uidStr = matchNote.Groups[1].Value.Trim();
+                                string note = matchNote.Groups[2].Value.Trim();
+                                UpdateAccountNote(uidStr, note);
+                                ItemsView?.Refresh();
+                            }
+                        });
+                    }
+                };
+
+                proc.ErrorDataReceived += (s, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data))
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            Log($"[Python Error] {e.Data}");
+                        });
+                    }
+                };
+
+                proc.Exited += (s, e) =>
+                {
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        IsLoading = false;
+                        ProgressTotal = 0;
+                        ProgressCurrent = 0;
+                        LoadAccounts();
+                        ItemsView?.Refresh();
+                        Log($"System: Hoàn tất tiến trình Login User|Pass cho {selected.Count} tài khoản.");
+                    });
+                    proc.Dispose();
+                };
+
+                proc.Start();
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
+
+                Log($"System: Đã khởi chạy tiến trình Login with User|Pass ({modeDesc}, {threads} luồng) cho {selected.Count} tài khoản.");
+            }
+            catch (Exception ex)
+            {
+                IsLoading = false;
+                ProgressTotal = 0;
+                ProgressCurrent = 0;
+                Log($"Error running Login User|Pass: {ex.Message}");
             }
         }
 

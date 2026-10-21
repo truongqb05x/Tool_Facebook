@@ -129,6 +129,18 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
     else:
         chrome_options.add_argument("--start-maximized")
 
+    # Tự động nạp Extension OMOCaptcha nếu có trong dự án
+    base_proj_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ext_candidates = [
+        os.path.join(base_proj_dir, "extensions", "omocaptcha"),
+        os.path.join(os.getcwd(), "Logic", "extensions", "omocaptcha"),
+        os.path.join(os.getcwd(), "extensions", "omocaptcha"),
+    ]
+    for ep in ext_candidates:
+        if os.path.exists(ep) and os.path.exists(os.path.join(ep, "manifest.json")):
+            chrome_options.add_argument(f"--load-extension={ep}")
+            break
+
     # ===== USER AGENT =====
     if user_agent:
         chrome_options.add_argument(f"--user-agent={user_agent}")

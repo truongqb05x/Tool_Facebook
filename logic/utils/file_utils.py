@@ -82,3 +82,38 @@ def update_account_cookie(uid, cookie_str):
                 json.dump(app_data, fw, ensure_ascii=False, indent=2)
     except Exception as e:
         print(f"[{uid}] Lỗi khi cập nhật cookie vào accounts.json: {e}")
+
+def update_account_note(uid, note_str):
+    candidates = [
+        os.path.join(os.getcwd(), "accounts.json"),
+        os.path.join(os.path.dirname(os.getcwd()), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "accounts.json"),
+        "accounts.json"
+    ]
+    accounts_path = None
+    for p in candidates:
+        if os.path.exists(p):
+            accounts_path = p
+            break
+
+    if not accounts_path:
+        return
+
+    try:
+        with open(accounts_path, 'r', encoding='utf-8') as f:
+            app_data = json.load(f)
+            
+        modified = False
+        accounts = app_data.get("Accounts", [])
+        for acc in accounts:
+            if acc.get("Uid") == uid:
+                acc["Note"] = note_str
+                modified = True
+                break
+                
+        if modified:
+            with open(accounts_path, 'w', encoding='utf-8') as fw:
+                json.dump(app_data, fw, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[{uid}] Lỗi khi cập nhật note vào accounts.json: {e}")
+

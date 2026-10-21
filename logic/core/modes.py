@@ -388,6 +388,78 @@ def run_cli():
             print(f" Đã đóng tất cả các Profile của Mode 6.")
             sys.exit(0)
 
+        elif choice in ("11", "login_user_pass"):
+            # LOGIN WITH USER|PASS MODE (m or www)
+            login_mode = "m"
+            if task_config:
+                login_mode = task_config.get("LoginMode", "m")
+                current_cookies = task_config.get("SelectedAccountsInfo", [])
+            else:
+                current_cookies = read_file(config.COOKIE_FILE)
+
+            if not current_cookies:
+                print(" Danh sách tài khoản trống.")
+                sys.exit(0)
+
+            total_accounts = len(current_cookies)
+            print(f" BẮT ĐẦU LOGIN USER|PASS: {total_accounts} tài khoản ({login_mode.upper()} mode, {max_threads} luồng)")
+
+            started_count = 0
+            completed_count = 0
+            progress_lock = threading.Lock()
+
+            def run_single_login(cookie, slot_idx, proxy_turn_val, task_cfg_val):
+                nonlocal started_count
+                with progress_lock:
+                    started_count += 1
+                    current_idx = min(started_count, total_accounts)
+                    print(f"UI_PROGRESS|{current_idx}|{total_accounts}")
+
+                return run_account_task(
+                    cookie,
+                    slot_idx,
+                    max_limit,
+                    is_edit_comment,
+                    execution_mode=11,
+                    cycle_count=proxy_turn_val,
+                    task_config=task_cfg_val
+                )
+
+            batch_id = 0
+            for i in range(0, len(current_cookies), max_threads):
+                batch = current_cookies[i:i+max_threads]
+                proxy_turn = f"1_{batch_id}"
+                with ThreadPoolExecutor(max_workers=max_threads) as executor:
+                    futures = []
+                    for idx, cookie in enumerate(batch):
+                        slot_index = idx % max_threads
+                        futures.append(executor.submit(
+                            run_single_login,
+                            cookie,
+                            slot_index,
+                            proxy_turn,
+                            task_config
+                        ))
+                    for f in futures:
+                        try:
+                            f.result()
+                        except Exception as e_f:
+                            print(f" Lỗi luồng login: {e_f}")
+                        with progress_lock:
+                            completed_count += 1
+                            if completed_count < total_accounts:
+                                next_doing = min(completed_count + 1, total_accounts)
+                                print(f"UI_PROGRESS|{next_doing}|{total_accounts}")
+                            else:
+                                print(f"UI_PROGRESS|{total_accounts}|{total_accounts}")
+
+                batch_id += 1
+                if batch_id > 0:
+                    print("UI_CLEAR_LOG")
+
+            print(" Đã hoàn thành tiến trình Login with User|Pass.")
+            sys.exit(0)
+
         elif choice == "7":
 
             og_mode = "1"
