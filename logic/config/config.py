@@ -12,9 +12,11 @@ PROFILE_DIR = "profiles"
 
 
 # --- DRIVER & RESOURCE CONFIG ---
-# Cấu hình Chrome Binary v141 & ChromeDriver v141
-CHROME_BINARY_PATH = "resources/chrome_141/chrome-win64/chrome.exe"
-CHROMEDRIVER_PATH = "resources/chrome_141/chromedriver-win64/chromedriver.exe" 
+# Để None để tự động nhận diện:
+# 1. Mặc định ưu tiên Google Chrome hệ thống (tương thích tuyệt đối với profile hiện có trên máy).
+# 2. Nếu máy chưa cài Chrome (VPS mới), tự động dùng Chrome v141 portable trong resources/chrome_141.
+CHROME_BINARY_PATH = None
+CHROMEDRIVER_PATH  = None
 
 # Ẩn các cảnh báo về thiếu file proxy/useragent nếu đặt là False
 RESOURCE_LOGGING = False

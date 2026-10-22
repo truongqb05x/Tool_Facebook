@@ -68,6 +68,13 @@ def check_and_change_language_to_vi(driver, username):
         return True
     setattr(driver, "_lang_checked", True)
     
+    # Ưu tiên kiểm tra và xử lý nút Dismiss / soft checkpoint trước khi đổi ngôn ngữ
+    try:
+        from utils.helpers import check_and_handle_checkpoint
+        check_and_handle_checkpoint(driver, username, context="Trước khi đổi ngôn ngữ")
+    except Exception:
+        pass
+
     def do_click(xpath, fallback_texts=None):
         end_time = time.time() + 30
         while time.time() < end_time:

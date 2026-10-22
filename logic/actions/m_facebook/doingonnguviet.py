@@ -67,37 +67,56 @@ def check_is_vietnamese(driver):
     return False, ""
 
 
-def change_language_to_vietnamese(driver, flow_type="0"):
+def change_language_to_vietnamese(driver, flow_type="0", uid=""):
     """
     Kiểm tra và đổi ngôn ngữ sang Tiếng Việt nếu chưa phải Tiếng Việt.
     Trả về True nếu ngôn ngữ đã là Tiếng Việt hoặc đổi thành công, False nếu thất bại.
     """
-    print(f"[Thread-{flow_type}] Đợi trang tải và kiểm tra ngôn ngữ (tối đa 25s)...")
+    uid_tag = f" [{uid}]" if uid else ""
+    # 0. ƯU TIÊN HÀNG ĐẦU: Luôn kiểm tra và xử lý modal cảnh báo / checkpoint Dismiss trước tiên!
+    try:
+        from actions.m_facebook.login.automated_modal import handle_save_device_flow
+        print(f"[Thread-{flow_type}]{uid_tag} 🛡️ [ƯU TIÊN] Kiểm tra và xử lý nút Dismiss / cảnh báo hành vi trước khi đổi ngôn ngữ...")
+        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
+        time.sleep(1)
+    except Exception as e:
+        print(f"[Thread-{flow_type}]{uid_tag} Lỗi kiểm tra Dismiss trước đổi ngôn ngữ: {e}")
+
     is_vi = False
     detect_reason = ""
     start_check = time.time()
 
     while time.time() - start_check < 25:
         time.sleep(2)
+        # Quét dọn modal nếu bất chợt xuất hiện trong lúc chờ tải
+        try:
+            from actions.m_facebook.login.automated_modal import handle_save_device_flow
+            handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
+        except Exception:
+            pass
+
         is_vi, detect_reason = check_is_vietnamese(driver)
         if is_vi:
             break
 
     if is_vi:
-        print(f"[Thread-{flow_type}] ✅ Ngôn ngữ hiện tại đã là Tiếng Việt ({detect_reason}), không cần đổi!")
         return True
 
-    print(f"[Thread-{flow_type}] ⚠️ Chưa nhận diện được Tiếng Việt. Đang đi đến https://m.facebook.com/language/ ...")
     driver.get("https://m.facebook.com/language/")
+    time.sleep(2)
+    try:
+        from actions.m_facebook.login.automated_modal import handle_save_device_flow
+        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
+    except Exception:
+        pass
 
     try:
-        print(f"[Thread-{flow_type}] Đợi các phần tử xuất hiện tối đa 60s...")
+        print(f"[Thread-{flow_type}]{uid_tag} Đợi các phần tử xuất hiện tối đa 60s...")
         wait_60 = WebDriverWait(driver, 60)
         elem = wait_60.until(
             EC.presence_of_element_located((By.XPATH, "//*[contains(text(), 'Tiếng Việt')]"))
         )
 
-        print(f"[Thread-{flow_type}] Đã tìm thấy phần tử 'Tiếng Việt', tiến hành click chọn...")
         try:
             click_target = elem.find_element(By.XPATH, "./ancestor::*[@data-focusable='true'][1]")
         except Exception:
@@ -110,7 +129,6 @@ def change_language_to_vietnamese(driver, flow_type="0"):
         except Exception:
             driver.execute_script("arguments[0].click();", click_target)
 
-        print(f"[Thread-{flow_type}] Đã nhấn chọn Tiếng Việt. Đang chờ xác nhận (tối đa 60s)...")
 
         # Đợi tối đa 60s xem đã về ngôn ngữ việt chưa
         start_time = time.time()

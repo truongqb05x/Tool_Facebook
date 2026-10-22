@@ -117,18 +117,54 @@ def is_soft_checkpoint(driver):
     """
     try:
         url = safe_url(driver)
-        for cp_id in SOFT_CHECKPOINT_IDS:
-            if cp_id in url:
-                try:
-                    dismiss_btn = WebDriverWait(driver, 5).until(
-                        EC.element_to_be_clickable((By.XPATH, "//div[(@aria-label='Dismiss' or @aria-label='Bỏ qua') and @role='button']"))
-                    )
-                    dismiss_btn.click()
-                    print("Đã click nút Dismiss cho soft checkpoint.")
-                    time.sleep(2)
-                except Exception as e:
-                    print(f"Không thể click nút Dismiss: {e}")
+        ps_lower = (driver.page_source or "").lower()
+        has_automated_text = any(kw in ps_lower for kw in [
+            "automated behavior", "suspect automated behavior", "automated activity",
+            "hành vi tự động", "nghi ngờ hành vi tự động", "hoạt động tự động",
+            "comportamiento automatizado", "comportamento automatizado", "comportement automatisé"
+        ])
+        is_soft = any(cp_id in url for cp_id in SOFT_CHECKPOINT_IDS) or has_automated_text
+        if is_soft:
+            try:
+                from actions.m_facebook.login.automated_modal import handle_save_device_flow
+                handle_save_device_flow(driver)
+                print("Đã kiểm tra và xử lý nút Dismiss cho soft checkpoint.")
+                time.sleep(2)
                 return True
+            except Exception:
+                pass
+
+            try:
+                from actions.m_facebook.login.clicker import click_dismiss_button_reliably
+                dismiss_selectors = [
+                    "button[value='Dismiss']",
+                    "button[value='dismiss']",
+                    "//button[translate(normalize-space(@value), 'DISMISS', 'dismiss')='dismiss']",
+                    "//button[@value='Dismiss' or contains(@class, '_54k8') and contains(., 'Dismiss')]",
+                    "//button[@type='submit' and (contains(., 'Dismiss') or contains(., 'Bỏ qua'))]",
+                    "//div[(@aria-label='Dismiss' or @aria-label='Bỏ qua') and @role='button']",
+                    "//*[@role='button' or self::button][contains(., 'Dismiss') or contains(., 'Bỏ qua')]"
+                ]
+                clicked = False
+                for sel in dismiss_selectors:
+                    if sel.startswith("//"):
+                        btns = driver.find_elements(By.XPATH, sel)
+                    else:
+                        btns = driver.find_elements(By.CSS_SELECTOR, sel)
+                    for b in btns:
+                        if b.is_displayed():
+                            click_dismiss_button_reliably(driver, b)
+                            print("Đã click nút Dismiss bằng click_dismiss_button_reliably.")
+                            clicked = True
+                            time.sleep(2)
+                            break
+                    if clicked:
+                        break
+                if not clicked:
+                    print("Không tìm thấy nút Dismiss trên soft checkpoint.")
+            except Exception as e:
+                print(f"Không thể click nút Dismiss: {e}")
+            return True
     except:
         pass
     return False

@@ -146,13 +146,26 @@ def _clean_stale_lock_files(user_data_dir):
                 pass
 
 
-def _sanitize_profile_for_downgrade(user_data_dir):
+def _find_system_chrome():
+    """Kiểm tra xem Google Chrome có được cài đặt sẵn trên máy không."""
+    candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    return shutil.which("chrome") or shutil.which("google-chrome")
+
+
+def _sanitize_profile_for_downgrade(user_data_dir, using_portable_141=False):
     """
-    Nếu profile từng được mở bởi phiên bản Chrome cao hơn (ví dụ Chrome 155),
-    các file schema mới trong Default/ sẽ khiến Chrome 141 crash ngay khi khởi động.
-    Hàm này kiểm tra và tự động dọn dẹp các cache/schema không tương thích để Chrome 141 mở an toàn.
+    Nếu người dùng bắt buộc dùng Chrome 141 portable nhưng profile từng mở ở phiên bản cao hơn (Chrome 155+),
+    dọn dẹp cache không tương thích để tránh crash.
+    Nếu đang dùng Chrome hệ thống thì bỏ qua hoàn toàn để giữ nguyên dữ liệu đăng nhập.
     """
-    if not user_data_dir or not os.path.exists(user_data_dir):
+    if not using_portable_141 or not user_data_dir or not os.path.exists(user_data_dir):
         return
     last_ver_file = os.path.join(user_data_dir, "Last Version")
     if os.path.exists(last_ver_file):
@@ -240,20 +253,36 @@ def _find_extension_paths(base_proj_dir):
 def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
     chrome_options = Options()
     
-    # Cấu hình Chrome Binary tùy chỉnh nếu có (ví dụ Chrome 141 Portable)
+    # Cấu hình Chrome Binary:
+    # 1. Nếu config chỉ định CHROME_BINARY_PATH -> dùng cấu hình đó
+    # 2. Nếu config là None -> kiểm tra Chrome hệ thống. Nếu có Chrome hệ thống -> để None (dùng hệ thống)
+    # 3. Nếu không có Chrome hệ thống -> fallback sang portable Chrome 141 trong resources/chrome_141
     chrome_bin_cfg = getattr(config, 'CHROME_BINARY_PATH', None)
-    resolved_bin = _resolve_resource_path(chrome_bin_cfg)
+    resolved_bin = _resolve_resource_path(chrome_bin_cfg) if chrome_bin_cfg else None
+    if not resolved_bin and not _find_system_chrome():
+        portable_chrome = _resolve_resource_path("resources/chrome_141/chrome-win64/chrome.exe")
+        if portable_chrome and os.path.exists(portable_chrome):
+            resolved_bin = portable_chrome
+
     if resolved_bin:
         chrome_options.binary_location = resolved_bin
 
-    chrome_options.add_argument("--enable-logging")
-    chrome_options.add_argument("--v=1")
+    is_using_portable_141 = bool(resolved_bin and "chrome_141" in str(resolved_bin).lower())
+
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
+    chrome_options.add_argument("--disable-gpu")
+    chrome_options.add_argument("--disable-software-rasterizer")
+    chrome_options.add_argument("--disable-logging")
+    chrome_options.add_argument("--log-level=3")
+    chrome_options.add_argument("--silent")
+    chrome_options.add_argument("--disable-crash-reporter")
+    chrome_options.add_argument("--disable-in-process-stack-traces")
+    chrome_options.add_argument("--output=/dev/null")
     
     if user_data_dir:
         _clean_stale_lock_files(user_data_dir)
-        _sanitize_profile_for_downgrade(user_data_dir)
+        _sanitize_profile_for_downgrade(user_data_dir, using_portable_141=is_using_portable_141)
         chrome_options.add_argument(f"--user-data-dir={user_data_dir}")
         chrome_options.add_argument("--profile-directory=Default")
         # Bật developer mode trong profile để Chrome chấp nhận --load-extension
@@ -344,15 +373,30 @@ def get_service():
     global _resolved_driver_path
     
     manual_path = getattr(config, 'CHROMEDRIVER_PATH', None)
-    resolved_driver = _resolve_resource_path(manual_path)
+    resolved_driver = _resolve_resource_path(manual_path) if manual_path else None
+
+    # Nếu không cấu hình CHROMEDRIVER_PATH và máy chưa có Chrome hệ thống -> fallback sang portable chromedriver 141
+    if not resolved_driver and not _find_system_chrome():
+        portable_driver = _resolve_resource_path("resources/chrome_141/chromedriver-win64/chromedriver.exe")
+        if portable_driver and os.path.exists(portable_driver):
+            resolved_driver = portable_driver
+
     if resolved_driver:
-        return Service(executable_path=resolved_driver)
-            
-    with _driver_path_lock:
-        if _resolved_driver_path is None:
-            _resolved_driver_path = ChromeDriverManager().install()
-            
-    return Service(executable_path=_resolved_driver_path)
+        svc = Service(executable_path=resolved_driver)
+    else:
+        with _driver_path_lock:
+            if _resolved_driver_path is None:
+                _resolved_driver_path = ChromeDriverManager().install()
+        svc = Service(executable_path=_resolved_driver_path)
+
+    # Fix GetHandleVerifier crash: ChromeDriver không inherit pipe handles từ WPF
+    try:
+        import subprocess as _sp
+        svc.creation_flags = _sp.CREATE_NO_WINDOW
+    except Exception:
+        pass
+
+    return svc
 
 def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
     """

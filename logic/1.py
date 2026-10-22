@@ -401,10 +401,17 @@ def open_chrome(cookie_line, window_index=0):
         driver.get("https://tuongtaccheo.com/index.php/")
         print(f"[{tag}] ✅ Trình duyệt đã sẵn sàng với Extension OMOCaptcha tự động giải captcha.")
 
-        # Giữ trình duyệt mở
+        # Giữ trình duyệt mở & tự động xử lý cảnh báo hành vi tự động nếu người dùng mở Facebook
         while True:
             _ = driver.window_handles
-            time.sleep(5)
+            try:
+                curr_url = (driver.current_url or "").lower()
+                if "facebook.com" in curr_url:
+                    from actions.m_facebook.login import handle_save_device_flow
+                    handle_save_device_flow(driver, uid=tag, flow_type="0")
+            except Exception:
+                pass
+            time.sleep(3)
 
     except Exception as e:
         print(f"[{tag}] Trình duyệt đã đóng hoặc lỗi: {e}")

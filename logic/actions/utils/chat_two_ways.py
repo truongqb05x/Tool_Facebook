@@ -93,7 +93,6 @@ def run_two_way_chat(driver=None, uid: str = None, task_config: dict = None, coo
         sync = _get_chat_sync(uid, target_uid)
 
         # --- BƯỚC ĐỒNG BỘ ĐẦU VÀO (Rendezvous) ---
-        #print(f"[{uid}] ⏳ Đang chờ {target_uid} vào luồng chat (tối đa 3 phút)...")
         if is_sender:
             sync['ready_sender'].set()
             if not sync['ready_receiver'].wait(timeout=180):

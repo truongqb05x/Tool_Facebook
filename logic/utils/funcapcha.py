@@ -14,6 +14,14 @@ def is_facebook_security_checkpoint(driver) -> bool:
     try:
         # Kiểm tra nhanh URL
         curr_url = (driver.current_url or "").lower()
+        if "601051028565049" in curr_url:
+            return False
+        try:
+            ps = (driver.page_source or "").lower()
+            if "automated behavior" in ps or "hành vi tự động" in ps:
+                return False
+        except Exception:
+            pass
         if "checkpoint" in curr_url:
             return True
 

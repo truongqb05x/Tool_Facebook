@@ -290,10 +290,13 @@ namespace FPlusClone.ViewModels
                 _runningProcess = new System.Diagnostics.Process();
                 
                 string baseDir = System.AppDomain.CurrentDomain.BaseDirectory;
-                string mainPyPath = System.IO.Path.Combine(baseDir, "Logic", "main.py");
-                if (!System.IO.File.Exists(mainPyPath) && baseDir.Contains("bin"))
+                if (baseDir.Contains("bin"))
                 {
-                    baseDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(baseDir, "..", "..", ".."));
+                    string projectRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(baseDir, "..", "..", ".."));
+                    if (System.IO.File.Exists(System.IO.Path.Combine(projectRoot, "Logic", "main.py")))
+                    {
+                        baseDir = projectRoot;
+                    }
                 }
 
                 string configPath = System.IO.Path.Combine(baseDir, "out_group_config.json");
@@ -421,3 +424,4 @@ namespace FPlusClone.ViewModels
         }
     }
 }
+
