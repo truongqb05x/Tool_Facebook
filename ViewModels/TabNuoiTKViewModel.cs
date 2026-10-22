@@ -1,4 +1,5 @@
 using FPlusClone.Models;
+using FPlusClone.Utils;
 using FPlusClone.Views;
 using System.Windows.Input;
 using System.Linq;
@@ -387,9 +388,7 @@ namespace FPlusClone.ViewModels
                 return;
             }
 
-            var accountLines = selectedTaskAccounts.Select(t => 
-                $"{t.Account.Uid}|{t.Account.Password}|{t.Account.TwoFA}|{t.Account.Cookie}|{t.Account.Token}"
-            ).ToList();
+            var accountLines = ProcessHelper.BuildAccountLines(selectedTaskAccounts);
 
             var appSettings = SettingsViewModel.Load();
             var proxyLines = new System.Collections.Generic.List<string>();

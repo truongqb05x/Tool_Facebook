@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Windows.Data;
 using System.Windows.Input;
 using FPlusClone.Models;
+using FPlusClone.Utils;
 using FPlusClone.Views;
 
 namespace FPlusClone.ViewModels
@@ -823,7 +824,7 @@ namespace FPlusClone.ViewModels
                 case "UID|Pass|Cookie": return $"{acc.Uid}|{acc.Password}|{acc.Cookie}";
                 case "UID|Pass|2FA": return $"{acc.Uid}|{acc.Password}|{acc.TwoFA}";
                 case "User|Pass|2FA": return $"{acc.UserName}|{acc.Password}|{acc.TwoFA}";
-                case "Full": return $"{acc.Uid}|{acc.Password}|{acc.Cookie}|{acc.Token}|{acc.TwoFA}|{acc.Proxy}";
+                case "Full": return ProcessHelper.FormatAccountForPython(acc);
                 case "Language": return acc.Language ?? "";
                 default: return acc.Uid;
             }
@@ -980,15 +981,8 @@ namespace FPlusClone.ViewModels
                 // -----------------------------
 
                 string cookieFile = Path.Combine(resourcesDir, "account.txt");
-                var accountLines = new List<string>();
-                var sb = new StringBuilder();
-                foreach (var acc in selected)
-                {
-                    string accStr = FormatAccountSimple(acc, "Full");
-                    sb.AppendLine(accStr);
-                    accountLines.Add(accStr);
-                }
-                File.WriteAllText(cookieFile, sb.ToString());
+                var accountLines = ProcessHelper.BuildAccountLines(selected);
+                File.WriteAllLines(cookieFile, accountLines);
 
                 var fullConfig = new
                 {
@@ -1086,15 +1080,8 @@ namespace FPlusClone.ViewModels
                 // -------------------------------------------------------------
 
                 string cookieFile = Path.Combine(resourcesDir, "account.txt");
-                var accountLines = new List<string>();
-                var sb = new StringBuilder();
-                foreach (var acc in selected)
-                {
-                    string accStr = FormatAccountSimple(acc, "Full");
-                    sb.AppendLine(accStr);
-                    accountLines.Add(accStr);
-                }
-                File.WriteAllText(cookieFile, sb.ToString());
+                var accountLines = ProcessHelper.BuildAccountLines(selected);
+                File.WriteAllLines(cookieFile, accountLines);
 
                 var fullConfig = new
                 {

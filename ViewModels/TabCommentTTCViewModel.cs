@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using FPlusClone.Models;
+using FPlusClone.Utils;
 using FPlusClone.Views;
 
 namespace FPlusClone.ViewModels
@@ -246,7 +247,7 @@ namespace FPlusClone.ViewModels
                     .ToList();
             }
 
-            var accountLines = selectedAccs.Select(a => $"{a.Account.Uid}|{a.Account.Password}|{a.Account.TwoFA}|{a.Account.Cookie}|{a.Proxy}").ToList();
+            var accountLines = ProcessHelper.BuildAccountLines(selectedAccs);
 
             var fullConfig = new
             {

@@ -1,5 +1,7 @@
 using FPlusClone.Models;
+using FPlusClone.Utils;
 using FPlusClone.Views;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -15,6 +17,14 @@ namespace FPlusClone.ViewModels
         public ObservableCollection<TaskAccount> TaskAccounts { get; set; } = new ObservableCollection<TaskAccount>();
 
         public int SelectedAccountsCount => TaskAccounts.Count(a => a.IsSelected);
+
+        /// <summary>
+        /// Lấy danh sách chuỗi tài khoản đã chọn theo định dạng chuẩn gửi sang Python
+        /// </summary>
+        public List<string> GetSelectedAccountLines()
+        {
+            return ProcessHelper.BuildAccountLines(TaskAccounts.Where(t => t.IsSelected));
+        }
 
         public bool IsAllSelected
         {
@@ -137,6 +147,7 @@ namespace FPlusClone.ViewModels
                 {
                     if (!TaskAccounts.Any(a => a.Account.Uid == acc.Uid))
                     {
+                        var originalAcc = mainViewModel.Accounts.FirstOrDefault(a => a.Uid == acc.Uid) ?? acc;
                         string proxyLabel = "Direct";
                         if (appSettings.ProxyMethod == 1 && proxyLines.Count > 0)
                         {
@@ -149,7 +160,7 @@ namespace FPlusClone.ViewModels
                                 ? "KiotProxy (no key)"
                                 : $"KiotProxy ({appSettings.KiotProxyKey.Substring(0, Math.Min(8, appSettings.KiotProxyKey.Length))}...)";    
                         }
-                        TaskAccounts.Add(new TaskAccount { Account = acc, Proxy = proxyLabel, IsSelected = true });
+                        TaskAccounts.Add(new TaskAccount { Account = originalAcc, Proxy = proxyLabel, IsSelected = true });
                         existingCount++;
                     }
                 }

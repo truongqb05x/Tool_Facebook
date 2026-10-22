@@ -1,11 +1,48 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using FPlusClone.Models;
 
 namespace FPlusClone.Utils
 {
     public static class ProcessHelper
     {
+        /// <summary>
+        /// Định dạng một tài khoản thành chuỗi pipe-delimited chuẩn gửi sang script Python:
+        /// Uid|Password|TwoFA|Cookie|Token|Email|PassEmail|Proxy
+        /// </summary>
+        public static string FormatAccountForPython(FacebookAccount acc, string proxy = null)
+        {
+            if (acc == null) return string.Empty;
+            string effectiveProxy = !string.IsNullOrWhiteSpace(proxy) ? proxy : (acc.Proxy ?? string.Empty);
+            return $"{acc.Uid}|{acc.Password}|{acc.TwoFA}|{acc.Cookie}|{acc.Token}|{acc.Email}|{acc.PassEmail}|{effectiveProxy}";
+        }
+
+        /// <summary>
+        /// Chuyển đổi danh sách TaskAccount thành danh sách chuỗi định dạng cho Python
+        /// </summary>
+        public static List<string> BuildAccountLines(IEnumerable<TaskAccount> taskAccounts)
+        {
+            if (taskAccounts == null) return new List<string>();
+            return taskAccounts
+                .Where(t => t?.Account != null)
+                .Select(t => FormatAccountForPython(t.Account, t.Proxy))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Chuyển đổi danh sách FacebookAccount thành danh sách chuỗi định dạng cho Python
+        /// </summary>
+        public static List<string> BuildAccountLines(IEnumerable<FacebookAccount> accounts)
+        {
+            if (accounts == null) return new List<string>();
+            return accounts
+                .Where(a => a != null)
+                .Select(a => FormatAccountForPython(a, a.Proxy))
+                .ToList();
+        }
         /// <summary>
         /// Lấy đường dẫn thư mục gốc của project (chứa thư mục Logic)
         /// </summary>
