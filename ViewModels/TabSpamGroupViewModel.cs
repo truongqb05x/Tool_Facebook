@@ -466,6 +466,8 @@ namespace FPlusClone.ViewModels
                             if (LogText.Length > 10000)
                                 LogText = LogText.Substring(LogText.Length - 5000);
 
+                            HandleCommonSignals(e.Data);
+
                             // UI_STATUS|Die
                             var match = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_STATUS\|Die");
                             if (match.Success)

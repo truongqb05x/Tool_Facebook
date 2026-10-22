@@ -207,6 +207,8 @@ namespace FPlusClone.ViewModels
 
                 appendLogAction?.Invoke(data);
 
+                HandleCommonSignals(data);
+
                 // UI_STATUS|Die
                 var matchDie = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_STATUS\|Die");
                 if (matchDie.Success)
@@ -254,6 +256,23 @@ namespace FPlusClone.ViewModels
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// Xử lý các tín hiệu dùng chung từ console của tiến trình Python (UI_LANGUAGE,...)
+        /// </summary>
+        public void HandleCommonSignals(string data)
+        {
+            if (string.IsNullOrEmpty(data)) return;
+
+            var matchLang = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_LANGUAGE\|(.*)");
+            if (matchLang.Success)
+            {
+                string uidStr = matchLang.Groups[1].Value.Trim();
+                string lang = matchLang.Groups[2].Value.Trim();
+                var mainVm = Application.Current?.MainWindow?.DataContext as MainViewModel;
+                mainVm?.UpdateAccountLanguage(uidStr, lang);
+            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

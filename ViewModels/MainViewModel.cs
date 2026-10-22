@@ -772,6 +772,7 @@ namespace FPlusClone.ViewModels
             var acc = Accounts.FirstOrDefault(a => a.Uid == uid);
             if (acc == null) return;
             acc.Language = languageText ?? "";
+            ItemsView?.Refresh();
             SaveAccounts();
         }
 
@@ -1161,6 +1162,14 @@ namespace FPlusClone.ViewModels
                                 string note = matchNote.Groups[2].Value.Trim();
                                 UpdateAccountNote(uidStr, note);
                                 ItemsView?.Refresh();
+                            }
+
+                            var matchLang = System.Text.RegularExpressions.Regex.Match(e.Data, @"\[(.*?)\]\s*UI_LANGUAGE\|(.*)");
+                            if (matchLang.Success)
+                            {
+                                string uidStr = matchLang.Groups[1].Value.Trim();
+                                string lang = matchLang.Groups[2].Value.Trim();
+                                UpdateAccountLanguage(uidStr, lang);
                             }
                         });
                     }

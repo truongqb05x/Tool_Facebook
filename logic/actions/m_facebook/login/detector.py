@@ -161,7 +161,47 @@ def check_is_wrong_credentials_modal(driver):
 
     except Exception:
         pass
-    return None
+def check_has_login_form(driver):
+    """
+    Kiểm tra xem trang hiện tại có đang hiển thị form đăng nhập (nhập UID/Email và Mật khẩu) hay không.
+    """
+    try:
+        curr_url = (driver.current_url or "").lower()
+        if any(b in curr_url for b in ["/login", "login.php", "login_attempt"]):
+            return True
+
+        # Kiểm tra ô nhập email/UID
+        email_els = driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")
+        if any(el.is_displayed() for el in email_els):
+            return True
+
+        # Kiểm tra ô nhập mật khẩu
+        pass_els = (
+            driver.find_elements(By.ID, "m_login_password")
+            or driver.find_elements(By.NAME, "pass")
+            or driver.find_elements(By.XPATH, "//input[@type='password']")
+        )
+        if any(el.is_displayed() for el in pass_els):
+            return True
+
+        # Kiểm tra nút Đăng nhập / Log In
+        login_btns = driver.find_elements(
+            By.XPATH,
+            "//button[@name='login'] | "
+            "//*[@role='button'][@aria-label='Log in' or @aria-label='Đăng nhập' or "
+            "translate(text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='log in' or "
+            "translate(text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='đăng nhập']"
+        )
+        if any(b.is_displayed() for b in login_btns):
+            return True
+
+        # Kiểm tra màn hình One-Tap login của tài khoản đã lưu
+        if find_saved_avatar(driver) and find_continue_button(driver):
+            return True
+
+    except Exception:
+        pass
+    return False
 
 
 def check_is_logged_in(driver, uid):

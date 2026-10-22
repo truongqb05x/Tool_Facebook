@@ -470,6 +470,7 @@ namespace FPlusClone.ViewModels
                                 LogText = "";
                                 return;
                             }
+                            HandleCommonSignals(data);
                             if (data.Contains("UI_PROGRESS_SUCCESS"))
                             {
                                 var match = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]");

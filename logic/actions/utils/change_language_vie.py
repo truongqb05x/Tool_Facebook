@@ -51,6 +51,10 @@ def update_account_language(uid_or_username, lang_str):
             if modified:
                 with open(accounts_path, 'w', encoding='utf-8') as fw:
                     json.dump(app_data, fw, ensure_ascii=False, indent=2)
+                print(f"[{target}] Đã cập nhật ngôn ngữ '{lang_str}' vào accounts.json.")
+            
+            # Luôn phát tín hiệu UI_LANGUAGE để UI cập nhật theo thời gian thực
+            print(f"[{target}] UI_LANGUAGE|{lang_str}", flush=True)
         except Exception as e:
             print(f"[{uid_or_username}] Lỗi khi cập nhật ngôn ngữ vào accounts.json: {e}")
 

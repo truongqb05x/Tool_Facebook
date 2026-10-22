@@ -29,6 +29,7 @@ from actions.m_facebook.login.automated_modal import (
 from actions.m_facebook.login.detector import (
     check_is_wrong_credentials_modal,
     check_is_logged_in,
+    check_has_login_form,
 )
 from actions.m_facebook.login.core import (
     ensure_m_facebook_logged_in,
@@ -46,5 +47,6 @@ __all__ = [
     "handle_save_device_flow",
     "check_is_wrong_credentials_modal",
     "check_is_logged_in",
+    "check_has_login_form",
     "ensure_m_facebook_logged_in",
 ]

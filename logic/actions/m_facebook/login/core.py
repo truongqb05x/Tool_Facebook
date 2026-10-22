@@ -23,6 +23,7 @@ from actions.m_facebook.login.automated_modal import handle_save_device_flow
 from actions.m_facebook.login.detector import (
     check_is_wrong_credentials_modal,
     check_is_logged_in,
+    check_has_login_form,
     find_saved_avatar,
     find_continue_button,
     find_password_input,
@@ -421,6 +422,15 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
             change_language_to_vietnamese(driver, flow_type=flow_type, uid=uid)
         except Exception as e_lang:
             print(f"[Thread-{flow_type}] [{uid}] Lỗi khi đổi ngôn ngữ: {e_lang}")
+
+        # Kiểm tra sau bước đổi ngôn ngữ: nếu truy cập URL mà phát hiện form nhập UID/Password -> Trả về đăng nhập lỗi (False)
+        if check_has_login_form(driver):
+            print(f"[Thread-{flow_type}] [{uid}] ❌ Phát hiện form nhập UID/Password ở bước đổi ngôn ngữ -> Đăng nhập lỗi!")
+            return False
+
+        if not check_is_logged_in(driver, uid):
+            print(f"[Thread-{flow_type}] [{uid}] ❌ Phiên đăng nhập không còn tồn tại sau bước đổi ngôn ngữ -> Đăng nhập lỗi!")
+            return False
 
         return True
 

@@ -381,7 +381,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
 
             print(f"[{username}] Chuyển về trang chủ để kiểm tra ngôn ngữ...")
             driver.get("https://www.facebook.com/")
-            time.sleep(random.uniform(4.0, 6.0))
+            time.sleep(random.uniform(10.0, 15.0))
 
             check_and_change_language_to_vi(driver, username)
             time.sleep(random.uniform(2.0, 4.0))
@@ -396,6 +396,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
                 time.sleep(5)
                 if not check_checkpoint(driver):
                     print(f"[{username}] ✅ Login thành công.")
+                    time.sleep(random.uniform(10.0, 15.0))
                     check_and_change_language_to_vi(driver, username)
                     time.sleep(10)
                     return True
@@ -450,6 +451,12 @@ def verify_and_relogin(driver, uid, cfg):
                     print(f"[{uid}] Đã cập nhật cookie thành công!")
         except Exception as e:
             print(f"[{uid}] Lỗi khi lấy hoặc lưu cookie: {e}")
+
+        # Kiểm tra ngôn ngữ và cập nhật / đổi sang tiếng Việt nếu cần
+        try:
+            check_and_change_language_to_vi(driver, uid)
+        except Exception as e:
+            print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
 
         return True
 
@@ -514,6 +521,10 @@ def verify_and_relogin(driver, uid, cfg):
             cookies_after = driver.get_cookies()
             if any(c['name'] == 'c_user' for c in cookies_after) and "login" not in curr_url_after and "checkpoint" not in curr_url_after:
                 res = True
+                try:
+                    check_and_change_language_to_vi(driver, uid)
+                except Exception as e:
+                    print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
             
             if not res:
                 print(f"[{uid}] Login Cookie thất bại.")

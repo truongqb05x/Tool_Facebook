@@ -98,13 +98,48 @@ def change_language_to_vietnamese(driver, flow_type="0", uid=""):
             break
 
     if is_vi:
+        if uid:
+            try:
+                from actions.utils.change_language_vie import update_account_language
+                update_account_language(uid, "vie")
+            except Exception:
+                pass
         return True
+
+    # Xác định ngôn ngữ ban đầu trước khi chuyển trang đổi ngôn ngữ (us nếu là tiếng Anh, - nếu là tiếng khác)
+    initial_lang = "-"
+    try:
+        cur_lang = (driver.execute_script("return document.documentElement.lang || '';") or "").lower().strip()
+        if cur_lang.startswith("en"):
+            initial_lang = "us"
+        else:
+            for c in driver.get_cookies():
+                if c.get("name") == "locale" and "en" in str(c.get("value", "")).lower():
+                    initial_lang = "us"
+                    break
+    except Exception:
+        pass
 
     driver.get("https://m.facebook.com/language/")
     time.sleep(2)
     try:
         from actions.m_facebook.login.automated_modal import handle_save_device_flow
         handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
+    except Exception:
+        pass
+
+    # Kiểm tra ngay nếu bị chuyển hướng về form đăng nhập UID/Password
+    try:
+        from actions.m_facebook.login.detector import check_has_login_form
+        if check_has_login_form(driver):
+            print(f"[Thread-{flow_type}]{uid_tag} ❌ Phát hiện form đăng nhập UID/Password khi truy cập URL đổi ngôn ngữ!")
+            if uid:
+                try:
+                    from actions.utils.change_language_vie import update_account_language
+                    update_account_language(uid, initial_lang)
+                except Exception:
+                    pass
+            return False
     except Exception:
         pass
 
@@ -137,14 +172,32 @@ def change_language_to_vietnamese(driver, flow_type="0", uid=""):
             c_vi, c_reason = check_is_vietnamese(driver)
             if c_vi:
                 print(f"[Thread-{flow_type}] ✅ Xác nhận: Giao diện đã chuyển về Tiếng Việt ({c_reason})!")
+                if uid:
+                    try:
+                        from actions.utils.change_language_vie import update_account_language
+                        update_account_language(uid, "vie")
+                    except Exception:
+                        pass
                 driver.get("https://m.facebook.com/")
                 time.sleep(1.5)
                 return True
 
+        if uid:
+            try:
+                from actions.utils.change_language_vie import update_account_language
+                update_account_language(uid, initial_lang)
+            except Exception:
+                pass
         driver.get("https://m.facebook.com/")
         time.sleep(1.5)
         return False
 
     except Exception as e:
         print(f"[Thread-{flow_type}] ❌ Lỗi trong quá trình đổi ngôn ngữ: {e}")
+        if uid:
+            try:
+                from actions.utils.change_language_vie import update_account_language
+                update_account_language(uid, initial_lang)
+            except Exception:
+                pass
         return False
