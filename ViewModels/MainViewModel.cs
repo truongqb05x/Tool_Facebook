@@ -178,6 +178,9 @@ namespace FPlusClone.ViewModels
         public ICommand LoginChromeCommand { get; }
         public ICommand ViewInChromeCommand { get; }
         public ICommand LoginUserPassCommand { get; }
+        public ICommand CancelProcessCommand { get; }
+
+        private System.Diagnostics.Process _currentProcess;
 
         private bool _isShowingDeletedAccounts;
         public bool IsShowingDeletedAccounts
@@ -318,9 +321,13 @@ namespace FPlusClone.ViewModels
                 {
                     int threads = dialog.Threads;
                     string mode = dialog.RunMode;
-                    RunLoginUserPass(selected, threads, mode);
+                    bool isResetDcom = dialog.IsResetDcom;
+                    int resetDcomAfter = dialog.ResetDcomAfter;
+                    RunLoginUserPass(selected, threads, mode, isResetDcom, resetDcomAfter);
                 }
             });
+
+            CancelProcessCommand = new RelayCommand(_ => StopCurrentProcess());
 
             SelectTabCommand = new RelayCommand(obj =>
             {
@@ -1010,6 +1017,7 @@ namespace FPlusClone.ViewModels
                 };
 
                 var proc = System.Diagnostics.Process.Start(psi);
+                _currentProcess = proc;
                 if (proc != null)
                 {
                     ProgressMessage = "Đang khởi chạy luồng...";
@@ -1028,7 +1036,7 @@ namespace FPlusClone.ViewModels
             }
         }
 
-        private void RunLoginUserPass(List<FacebookAccount> selected, int threads, string runMode)
+        private void RunLoginUserPass(List<FacebookAccount> selected, int threads, string runMode, bool isResetDcom = false, int resetDcomAfter = 2)
         {
             if (selected == null || selected.Count == 0) return;
 
@@ -1092,8 +1100,8 @@ namespace FPlusClone.ViewModels
                     KiotProxyKey = settings.KiotProxyKey ?? "",
                     ProfilePath = settings.ProfilePath ?? "",
                     DisableImageLoad = settings.DisableImageLoad,
-                    IsResetDcom = false,
-                    ResetDcomAfter = 2,
+                    IsResetDcom = isResetDcom,
+                    ResetDcomAfter = resetDcomAfter,
                     MaxThreads = threads,
                     LoginMode = runMode,
                     IsMobileFacebook = (runMode == "m"),
@@ -1118,6 +1126,7 @@ namespace FPlusClone.ViewModels
                 psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
 
                 var proc = new System.Diagnostics.Process { StartInfo = psi, EnableRaisingEvents = true };
+                _currentProcess = proc;
 
                 proc.OutputDataReceived += (s, e) =>
                 {
@@ -1170,6 +1179,7 @@ namespace FPlusClone.ViewModels
 
                 proc.Exited += (s, e) =>
                 {
+                    if (_currentProcess == proc) _currentProcess = null;
                     System.Windows.Application.Current.Dispatcher.Invoke(() =>
                     {
                         IsLoading = false;
@@ -1190,10 +1200,44 @@ namespace FPlusClone.ViewModels
             }
             catch (Exception ex)
             {
+                _currentProcess = null;
                 IsLoading = false;
                 ProgressTotal = 0;
                 ProgressCurrent = 0;
                 Log($"Error running Login User|Pass: {ex.Message}");
+            }
+        }
+
+        private void StopCurrentProcess()
+        {
+            if (System.Windows.MessageBox.Show("Bạn có chắc chắn muốn hủy và dừng tiến trình đang chạy?", "Xác nhận dừng", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question) == System.Windows.MessageBoxResult.Yes)
+            {
+                try
+                {
+                    if (_currentProcess != null)
+                    {
+                        ProcessHelper.StopProcessAndChrome(_currentProcess);
+                        _currentProcess = null;
+                    }
+                    else
+                    {
+                        ProcessHelper.StopProcessAndChrome(null);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log($"Lỗi khi dừng tiến trình: {ex.Message}");
+                }
+                finally
+                {
+                    IsLoading = false;
+                    ProgressTotal = 0;
+                    ProgressCurrent = 0;
+                    ProgressMessage = "Đã dừng tiến trình";
+                    Log("System: Người dùng đã dừng tiến trình.");
+                    LoadAccounts();
+                    ItemsView?.Refresh();
+                }
             }
         }
 

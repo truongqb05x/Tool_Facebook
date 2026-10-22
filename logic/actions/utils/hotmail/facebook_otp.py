@@ -45,6 +45,9 @@ def parse_email_time(time_str, aria_label=""):
 
     now = datetime.datetime.now()
 
+    is_pm = bool(re.search(r'\b(?:pm|ch|chiều|tối|p\.?\s*m\.?)\b|مساءً|(?<=\s)م(?=[\s\.,]|$)', text_to_search, re.IGNORECASE))
+    is_am = bool(re.search(r'\b(?:am|sa|sáng|a\.?\s*m\.?)\b|صباحاً|(?<=\s)ص(?=[\s\.,]|$)', text_to_search, re.IGNORECASE))
+
     # 1. Định dạng năm/tháng/ngày: YYYY-MM-DD HH:MM hoặc YYYY/MM/DD HH:MM (rất phổ biến trong Outlook Tiếng Trung / Quốc tế)
     m_iso = re.search(
         r'(\d{4})[/-](\d{1,2})[/-](\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?',
@@ -52,25 +55,26 @@ def parse_email_time(time_str, aria_label=""):
     )
     if m_iso:
         y, m, d, h, minute = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)), int(m_iso.group(4)), int(m_iso.group(5))
+        if is_pm and h < 12:
+            h += 12
+        elif is_am and h == 12:
+            h = 0
         try:
             return datetime.datetime(y, m, d, h, minute)
         except Exception:
             pass
 
-    # 2. Định dạng ngày/tháng/năm: DD/MM/YYYY HH:MM (Việt Nam / Anh / Tây Ban Nha)
+    # 2. Định dạng ngày/tháng/năm: DD/MM/YYYY HH:MM (Việt Nam / Anh / Tây Ban Nha / Ả Rập)
     m_full = re.search(
-        r'(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([apAP][mM]|[cC][hH]|[sS][aA]))?',
+        r'(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?',
         text_to_search
     )
     if m_full:
         d, m, y, h, minute = int(m_full.group(1)), int(m_full.group(2)), int(m_full.group(3)), int(m_full.group(4)), int(m_full.group(5))
-        ampm = m_full.group(7)
-        if ampm:
-            ampm_lower = ampm.lower()
-            if ('pm' in ampm_lower or 'ch' in ampm_lower) and h < 12:
-                h += 12
-            elif ('am' in ampm_lower or 'sa' in ampm_lower) and h == 12:
-                h = 0
+        if is_pm and h < 12:
+            h += 12
+        elif is_am and h == 12:
+            h = 0
         try:
             return datetime.datetime(y, m, d, h, minute)
         except ValueError:
@@ -81,20 +85,17 @@ def parse_email_time(time_str, aria_label=""):
 
     # 3. Định dạng ngày/tháng/năm và giờ:phút tách biệt
     m_date = re.search(r'(\d{1,2})[/-](\d{1,2})[/-](\d{4})', text_to_search)
-    m_time = re.search(r'(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([apAP][mM]|[cC][hH]|[sS][aA]))?', text_to_search)
+    m_time = re.search(r'(\d{1,2}):(\d{2})(?::(\d{2}))?', text_to_search)
 
     h = 0
     minute = 0
     if m_time:
         h = int(m_time.group(1))
         minute = int(m_time.group(2))
-        ampm = m_time.group(4)
-        if ampm:
-            ampm_lower = ampm.lower()
-            if ('pm' in ampm_lower or 'ch' in ampm_lower) and h < 12:
-                h += 12
-            elif ('am' in ampm_lower or 'sa' in ampm_lower) and h == 12:
-                h = 0
+        if is_pm and h < 12:
+            h += 12
+        elif is_am and h == 12:
+            h = 0
 
     if m_date:
         d, m, y = int(m_date.group(1)), int(m_date.group(2)), int(m_date.group(3))
@@ -280,10 +281,8 @@ def select_recent_facebook_otp_email(driver, flow_type, max_age_minutes=5, max_a
                 is_today = (dt.date() == now_local.date() or dt.date() == now_utc.date())
 
             # Điều kiện nhận diện email hợp lệ:
-            # - Tuổi thư <= max_age_minutes (bù lệch múi giờ)
-            # - HOẶC là thư trên cùng (is_top) nhận trong ngày hôm nay
-            # - HOẶC tiêu đề có chứa mã OTP/security code và nhận trong ngày hôm nay
-            is_recent = (-5.0 <= age_mins <= float(max_age_minutes)) or (m['is_top'] and is_today) or (m['subject_otp'] and is_today)
+            # - Tuổi thư nằm trong khoảng [-2.0, max_age_minutes] phút so với thời gian hiện tại
+            is_recent = (-2.0 <= age_mins <= float(max_age_minutes))
 
             status_str = f"CHỌN (Cách ~{round(age_mins, 1)}p)" if is_recent else f"BỎ QUA (> {max_age_minutes}p)"
             print(f"[Thread-{flow_type}]       • '{m['subject'] or 'Không rõ'}' | Nhận: {m['date_str']} | {status_str}")
@@ -305,11 +304,10 @@ def select_recent_facebook_otp_email(driver, flow_type, max_age_minutes=5, max_a
 
             dt = m['datetime']
             age_mins = calculate_age_minutes(dt)
-            is_today = False
-            if dt:
-                is_today = (dt.date() == now_local.date() or dt.date() == now_utc.date())
 
-            is_recent = (-5.0 <= age_mins <= float(max_age_minutes)) or (m['is_top'] and is_today) or (m['subject_otp'] and is_today)
+            # Điều kiện nhận diện email hợp lệ:
+            # - Tuổi thư nằm trong khoảng [-2.0, max_age_minutes] phút so với thời gian hiện tại
+            is_recent = (-2.0 <= age_mins <= float(max_age_minutes))
 
             status_str = f"CHỌN (Cách ~{round(age_mins, 1)}p)" if is_recent else f"BỎ QUA (> {max_age_minutes}p)"
             print(f"[Thread-{flow_type}]       • '{m['subject'] or 'Không rõ'}' | Nhận: {m['date_str']} | {status_str}")
@@ -424,7 +422,7 @@ def select_recent_facebook_otp_email(driver, flow_type, max_age_minutes=5, max_a
                         continue
 
         else:
-            print(f"[Thread-{flow_type}] ℹ️ Chưa thấy email Facebook mới phù hợp trong 30 phút qua (hoặc tất cả thư đã xem).")
+            print(f"[Thread-{flow_type}] ℹ️ Chưa thấy email Facebook mới phù hợp trong {max_age_minutes} phút qua (hoặc tất cả thư đã xem).")
             if attempt < max_attempts:
                 print(f"[Thread-{flow_type}] ⏳ Đang đợi {retry_delay}s để nhận thư mới từ Facebook (lần {attempt}/{max_attempts})...")
                 time.sleep(retry_delay)
@@ -433,9 +431,9 @@ def select_recent_facebook_otp_email(driver, flow_type, max_age_minutes=5, max_a
     return None
 
 
-def select_latest_facebook_otp_email(driver, flow_type, timeout=30, max_age_minutes=30, max_attempts=10):
+def select_latest_facebook_otp_email(driver, flow_type, timeout=30, max_age_minutes=5, max_attempts=10):
     """
-    Tương thích ngược: Tìm và chọn mail OTP Facebook gần nhất trong 30 phút qua (tối đa 10 lần kiểm tra).
+    Tương thích ngược: Tìm và chọn mail OTP Facebook gần nhất trong max_age_minutes (mặc định 5 phút qua).
     """
     return select_recent_facebook_otp_email(
         driver,

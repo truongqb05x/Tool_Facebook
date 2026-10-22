@@ -23,6 +23,9 @@ from actions.m_facebook.login.automated_modal import handle_save_device_flow
 from actions.m_facebook.login.detector import (
     check_is_wrong_credentials_modal,
     check_is_logged_in,
+    find_saved_avatar,
+    find_continue_button,
+    find_password_input,
 )
 
 
@@ -179,35 +182,72 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
             if check_is_logged_in(driver, uid):
                 logged_in = True
 
-            # Đảm bảo có ô nhập email/uid nếu chưa login
+            # Đảm bảo có ô nhập email/uid hoặc Avatar One-Tap nếu chưa login
             if not logged_in:
                 email_inputs = [inp for inp in (driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")) if inp.is_displayed()]
-                if not email_inputs:
+                pass_el = find_password_input(driver)
+                avatar_el = find_saved_avatar(driver)
+                continue_btn = find_continue_button(driver)
+
+                # Nếu chưa thấy ô nhập email, ô pass hay avatar, thử điều hướng /login/ 1 lần
+                if not email_inputs and not pass_el and not avatar_el and not continue_btn:
                     from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal
                     if not find_suspect_automated_behavior_modal(driver):
                         driver.get("https://m.facebook.com/login/")
                         time.sleep(3)
                     email_inputs = [inp for inp in (driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")) if inp.is_displayed()]
+                    pass_el = find_password_input(driver)
+                    avatar_el = find_saved_avatar(driver)
+                    continue_btn = find_continue_button(driver)
 
-                if not email_inputs:
-                    print(f"[Thread-{flow_type}] [{uid}] ❌ Không tìm thấy form đăng nhập m.facebook!")
+                # TRƯỜNG HỢP 1: Màn hình One-Tap (có Avatar hoặc nút Tiếp tục nhưng không có ô UID)
+                if not email_inputs and (avatar_el or continue_btn or pass_el):
+                    print(f"[Thread-{flow_type}] [{uid}] 👤 Phát hiện màn hình tài khoản đã lưu (One-Tap Login)!")
+                    if not pass_el:
+                        click_target = avatar_el or continue_btn
+                        print(f"[Thread-{flow_type}] [{uid}] 👉 Bấm vào ảnh đại diện (Avatar) / nút Tiếp tục để mở ô nhập mật khẩu...")
+                        click_bloks_button(driver, click_target, name="Avatar / One-Tap")
+                        time.sleep(2)
+
+                        # Kiểm tra xem tài khoản có tự động đăng nhập vào luôn không
+                        if check_is_logged_in(driver, uid):
+                            print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập thành công ngay sau khi nhấn Avatar!")
+                            logged_in = True
+
+                        if not logged_in:
+                            pass_el = find_password_input(driver)
+                            if not pass_el and continue_btn and click_target != continue_btn:
+                                print(f"[Thread-{flow_type}] [{uid}] 👉 Thử bấm tiếp nút 'Tiếp tục'...")
+                                click_bloks_button(driver, continue_btn, name="Continue Button")
+                                time.sleep(2)
+                                pass_el = find_password_input(driver)
+
+                # TRƯỜNG HỢP 2: Form chuẩn có ô nhập UID/Email
+                elif email_inputs:
+                    email_el = email_inputs[0]
+                    try:
+                        email_el.clear()
+                    except Exception:
+                        pass
+                    time.sleep(0.3)
+                    type_human_like(driver, uid, element=email_el)
+                    time.sleep(0.8)
+                    pass_el = find_password_input(driver)
+
+                # Nếu vẫn không tìm thấy form hoặc avatar để login
+                if not logged_in and not pass_el and not email_inputs and not avatar_el:
+                    print(f"[Thread-{flow_type}] [{uid}] ❌ Không tìm thấy form đăng nhập hoặc Avatar trên m.facebook!")
                     return False
 
-                # Nhập UID
-                email_el = email_inputs[0]
-                try:
-                    email_el.clear()
-                except Exception:
-                    pass
-                time.sleep(0.3)
-                type_human_like(driver, uid, element=email_el)
-                time.sleep(0.8)
+                # Tiến hành nhập mật khẩu nếu chưa đăng nhập
+                if not logged_in:
+                    if not pass_el:
+                        pass_el = find_password_input(driver)
 
-                # Nhập Password
-                pass_inputs = driver.find_elements(By.ID, "m_login_password") or driver.find_elements(By.NAME, "pass")
-                pass_el = None
-                if pass_inputs:
-                    pass_el = pass_inputs[0]
+                    if not pass_el:
+                        print(f"[Thread-{flow_type}] [{uid}] ❌ Không tìm thấy ô nhập mật khẩu!")
+                        return False
+
                     try:
                         pass_el.clear()
                     except Exception:
@@ -216,20 +256,20 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                     type_human_like(driver, password, element=pass_el)
                     time.sleep(0.8)
 
-                # Click nút Log in bằng click_bloks_button
-                login_buttons = (
-                    driver.find_elements(By.XPATH, "//*[@role='button'][@aria-label='Log in' or @aria-label='Đăng nhập']")
-                    or driver.find_elements(By.XPATH, "//*[@role='button'][.//*[text()='Log in' or text()='Đăng nhập']]")
-                    or driver.find_elements(By.NAME, "login")
-                    or driver.find_elements(By.XPATH, "//button[@type='submit']")
-                )
+                    # Click nút Log in bằng click_bloks_button
+                    login_buttons = (
+                        driver.find_elements(By.XPATH, "//*[@role='button'][@aria-label='Log in' or @aria-label='Đăng nhập']")
+                        or driver.find_elements(By.XPATH, "//*[@role='button'][.//*[text()='Log in' or text()='Đăng nhập']]")
+                        or driver.find_elements(By.NAME, "login")
+                        or driver.find_elements(By.XPATH, "//button[@type='submit']")
+                    )
 
-                if login_buttons:
-                    click_bloks_button(driver, login_buttons[0], name="Log In")
-                elif pass_el:
-                    pass_el.send_keys(Keys.ENTER)
+                    if login_buttons:
+                        click_bloks_button(driver, login_buttons[0], name="Log In")
+                    else:
+                        pass_el.send_keys(Keys.ENTER)
 
-                print(f"[Thread-{flow_type}] [{uid}] 👉 Đã nhấn đăng nhập. Đang kiểm tra phản hồi...")
+                    print(f"[Thread-{flow_type}] [{uid}] 👉 Đã nhấn đăng nhập. Đang kiểm tra phản hồi...")
 
                 # VÒNG LẶP KIỂM TRA PHẢN HỒI (Checkpoint Arkose Captcha, Email OTP, Other Device, 2FA, Sai thông tin)
                 for loop_idx in range(15):

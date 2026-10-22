@@ -18,6 +18,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- 1. Số luồng -->
@@ -34,7 +35,7 @@
         </Border>
 
         <!-- 2. Chế độ chạy m hoặc www -->
-        <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="14" Margin="0,0,0,16"
+        <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="14" Margin="0,0,0,12"
                 BorderBrush="#E2E8F0" BorderThickness="1">
             <StackPanel>
                 <TextBlock Text="Chế độ giao diện" FontWeight="SemiBold" FontSize="13" Foreground="#334155" Margin="0,0,0,10"/>
@@ -55,8 +56,33 @@
             </StackPanel>
         </Border>
 
-        <!-- 3. Buttons -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+        <!-- 3. Reset Proxy (Chỉ hiển thị khi cài đặt dùng KiotProxy) -->
+        <Border x:Name="BorderKiotProxy" Grid.Row="2" Background="White" CornerRadius="8" Padding="14" Margin="0,0,0,16"
+                BorderBrush="#E2E8F0" BorderThickness="1" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Reset DCOM lấy IP mới" FontWeight="SemiBold" FontSize="13" Foreground="#334155"/>
+                    <TextBlock Text="Sau n lần (chỉ KiotProxy)" FontSize="11" Foreground="#64748B" Margin="0,2,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="ChkResetDcom" IsChecked="False" VerticalAlignment="Center" Margin="0,0,8,0"
+                              Checked="ChkResetDcom_CheckedChanged" Unchecked="ChkResetDcom_CheckedChanged"/>
+                    <Border x:Name="BorderResetDcomBox" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Background="#F8FAFC" Width="50" Height="32" Opacity="0.6">
+                        <TextBox x:Name="TxtResetDcomAfter" Text="2" BorderThickness="0" Background="Transparent"
+                                 VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                 FontSize="13" FontWeight="SemiBold" IsEnabled="False"
+                                 PreviewTextInput="TxtThreads_PreviewTextInput"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 4. Buttons -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Hủy" Width="80" Height="32" Margin="0,0,10,0"
                     Style="{StaticResource ModernButton}"
                     Click="BtnCancel_Click"/>

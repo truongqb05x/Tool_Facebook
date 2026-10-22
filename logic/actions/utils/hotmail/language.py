@@ -10,6 +10,48 @@ except ImportError:
     from constants import OPTIONS_TIME_LANG_URL
 
 
+def check_is_outlook_vietnamese(driver):
+    """
+    Kiểm tra nhanh xem giao diện hòm thư Outlook hiện tại đã là Tiếng Việt chưa.
+    Không cần chuyển trang sang cài đặt để tiết kiệm thời gian.
+    Trả về: (is_vi: bool, reason: str)
+    """
+    try:
+        # 1. Kiểm tra lang của thẻ <html>
+        lang = (driver.execute_script("return document.documentElement.lang || '';") or "").lower().strip()
+        if lang.startswith("vi"):
+            return True, f"html lang='{lang}'"
+
+        # 2. Kiểm tra các phần tử đặc trưng Tiếng Việt trên giao diện Outlook
+        vi_elements = driver.find_elements(
+            By.XPATH,
+            "//*[contains(text(), 'Hộp thư đến') or contains(text(), 'Thư rác') or contains(text(), 'Thư đã gửi') or "
+            "contains(text(), 'Mục đã xóa') or contains(text(), 'Bản thảo') or "
+            "contains(@aria-label, 'Hộp thư đến') or contains(@aria-label, 'Thư rác') or "
+            "contains(@placeholder, 'Tìm kiếm')]"
+        )
+        for el in vi_elements:
+            try:
+                if el.is_displayed():
+                    txt = el.text.strip() or el.get_attribute("aria-label") or el.get_attribute("placeholder") or ""
+                    if txt:
+                        return True, f"phần tử UI '{txt}'"
+            except Exception:
+                pass
+
+        # 3. Kiểm tra văn bản trong body
+        try:
+            body_text = (driver.find_element(By.TAG_NAME, "body").text or "").lower()
+            if "hộp thư đến" in body_text or "thư rác" in body_text:
+                return True, "văn bản hòm thư 'Hộp thư đến / Thư rác'"
+        except Exception:
+            pass
+
+    except Exception:
+        pass
+    return False, ""
+
+
 def change_outlook_language_to_vietnamese(driver, flow_type):
     """
     Truy cập cài đặt ngôn ngữ và chuyển về Tiếng Việt (Việt Nam) nếu chưa phải Tiếng Việt.

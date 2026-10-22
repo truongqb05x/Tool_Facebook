@@ -2,43 +2,124 @@ import time
 from selenium.webdriver.common.by import By
 
 
+def find_saved_avatar(driver):
+    """
+    Tìm Avatar / Ảnh đại diện của tài khoản đã lưu trên màn hình One-Tap login của m.facebook.
+    Hoạt động đa ngôn ngữ:
+    - data-anchor-id='replay'
+    - img fbcdn trong container profile
+    - div/span cursor pointer chứa img avatar
+    - aria-label chứa photo, ảnh, profil, avatar, фото
+    """
+    try:
+        selectors = [
+            "//*[@data-anchor-id='replay']",
+            "//*[@data-anchor-id='replay']//*[contains(@style, 'cursor: pointer') or contains(@style, 'pointer-events: auto')]",
+            "//*[@data-anchor-id='replay']//img",
+            "//img[contains(@src, 'fbcdn.net') and not(ancestor::*[@role='feed'])]",
+            "//div[contains(@style, 'cursor: pointer')][.//img[contains(@src, 'fbcdn') or @alt='']]",
+            "//*[@role='button']//img[contains(@src, 'fbcdn')]",
+            "//*[@role='button'][contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'photo') or contains(@aria-label, 'ảnh') or contains(@aria-label, 'avatar') or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'profile') or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'profil')]",
+            "//div[@role='button'][.//img]",
+            "//a[@role='button'][.//img]"
+        ]
+        for sel in selectors:
+            for el in driver.find_elements(By.XPATH, sel):
+                try:
+                    if el.is_displayed():
+                        src = el.get_attribute("src") or ""
+                        alt = el.get_attribute("alt") or ""
+                        if "logo" in src.lower() or "logo" in alt.lower():
+                            continue
+                        return el
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return None
+
+
+def find_continue_button(driver):
+    """Tìm nút Tiếp tục / Continue / Màu xanh Meta trên màn hình tài khoản đã lưu"""
+    try:
+        selectors = [
+            "//div[contains(@style, 'cursor: pointer')][.//*[contains(@style, 'rgb(0, 100, 224)')]]",
+            "//*[@role='button'][.//*[contains(@style, 'rgb(0, 100, 224)') or contains(@style, 'background: rgb(0, 100, 224)')]]",
+            "//*[contains(@style, 'rgb(0, 100, 224)') and (@role='button' or ancestor::*[@role='button'])]",
+            "//*[@role='button'][@aria-label='Tiếp tục' or @aria-label='Continue' or @aria-label='Продолжить' or @aria-label='Continuer']",
+            "//*[@role='button'][.//*[contains(text(), 'Tiếp tục') or contains(text(), 'Continue') or contains(text(), 'Продолжить') or contains(text(), 'Continuer')]]",
+            "//button[@type='button' or @type='submit'][contains(., 'Tiếp tục') or contains(., 'Continue')]"
+        ]
+        for sel in selectors:
+            for el in driver.find_elements(By.XPATH, sel):
+                try:
+                    if el.is_displayed():
+                        return el
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return None
+
+
+def find_password_input(driver):
+    """Tìm ô nhập mật khẩu độc lập với ngôn ngữ hiển thị"""
+    try:
+        selectors = [
+            "//input[@id='m_login_password']",
+            "//input[@name='pass']",
+            "//input[@name='password']",
+            "//input[@type='password']",
+            "//input[@autocomplete='current-password']",
+            "//input[contains(@data-sigil, 'password')]",
+        ]
+        for sel in selectors:
+            for el in driver.find_elements(By.XPATH, sel):
+                try:
+                    if el.is_displayed():
+                        return el
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return None
+
+
 def check_is_wrong_credentials_modal(driver):
     """
-    Kiểm tra modal báo sai thông tin đăng nhập / bị chặn đăng nhập đa ngôn ngữ.
+    Kiểm tra modal báo sai thông tin đăng nhập / sai mật khẩu / bị chặn đăng nhập (Tiếng Anh, Tiếng Việt).
     Ví dụ:
-    - Tiếng Nga: Неверные данные / Неверное имя пользователя или пароль / ОК
-    - Tiếng Anh: Wrong credentials / Invalid username or password / OK
-    - Tiếng Việt: Thông tin không chính xác / Tên người dùng hoặc mật khẩu không hợp lệ / OK
-    - Tiếng Tây Ban Nha / Bồ Đào Nha: Credenciales incorrectas / Nombre de usuario o contraseña incorrectos
-    - Tiếng Pháp: Identifiants non valides / Nom d'utilisateur ou mot de passe incorrect
-    - Tiếng Đức: Falsche Anmeldedaten / Ungültiger Benutzername oder Passwort
+    - Tiếng Anh: Incorrect password / Wrong credentials / Invalid username or password / Forgotten password
+    - Tiếng Việt: Sai mật khẩu / Mật khẩu không chính xác / Thông tin đăng nhập không chính xác
     """
     try:
         err_keywords = [
-            "неверные данные", "неверное имя пользователя", "неверный пароль",
-            "wrong credentials", "invalid username or password", "incorrect username or password", "wrong username or password",
-            "thông tin đăng nhập không chính xác", "tên người dùng hoặc mật khẩu không đúng", "sai tên đăng nhập hoặc mật khẩu",
-            "credenciales incorrectas", "nombre de usuario o contraseña incorrectos",
-            "credenciais incorretas", "nome de usuário ou senha incorretos",
-            "identifiants non valides", "nom d'utilisateur ou mot de passe incorrect",
-            "falsche anmeldedaten", "ungültiger benutzername oder passwort",
-            "credenziali errate", "nome utente o password errati",
-            "kredensial salah", "nama pengguna hoặc kata sandi salah",
-            "ข้อมูลประจำตัวไม่ถูกต้อง", "凭据错误", "帳號或密碼錯誤", "用户名或密码不正确",
-            "بيانات اعتماد خاطئة"
+            # Tiếng Anh
+            "incorrect password", "wrong password", "wrong credentials", 
+            "invalid username or password", "incorrect username or password", "wrong username or password",
+            "we can help you log in to your account if you've forgotten your password",
+            "forgotten password", "forgot password",
+            # Tiếng Việt
+            "sai mật khẩu", "mật khẩu không đúng", "mật khẩu không chính xác",
+            "mật khẩu bạn nhập không chính xác", "thông tin đăng nhập không chính xác",
+            "tên người dùng hoặc mật khẩu không đúng", "sai tên đăng nhập hoặc mật khẩu"
         ]
 
         exclude_keywords = [
-            "connexion impossible", "une erreur inattendue", "unexpected error", "connection error",
-            "lỗi kết nối", "lỗi không mong đợi", "error inesperado", "fehler beim verbinden",
-            "errore di connessione", "ошибка соединения", "network error", "try again later",
-            "thử lại sau", "réessayez", "reconnecter", "s'est produite", "please try again",
-            "something went wrong", "đã xảy ra lỗi"
+            # Tiếng Anh
+            "unexpected error", "connection error", "network error", 
+            "try again later", "please try again", "something went wrong",
+            # Tiếng Việt
+            "lỗi kết nối", "lỗi không mong đợi", "thử lại sau", "đã xảy ra lỗi"
         ]
 
         containers = driver.find_elements(
             By.XPATH,
-            "//*[contains(@class, 'wbloks_74')] | //*[@role='dialog'][.//*[@role='heading']]"
+            "//*[contains(@class, 'wbloks_74')] | "
+            "//*[@role='dialog'][.//*[@role='heading']] | "
+            "//*[@role='dialog'][@aria-label] | "
+            "//*[@role='heading'][contains(@class, 'wbloks_77') or @aria-level='2']/ancestor::div[contains(@class, 'wbloks_74') or @tabindex='-1'][1] | "
+            "//div[@tabindex='-1'][@aria-label and contains(@class, 'wbloks')]"
         )
         for c in containers:
             try:
@@ -52,14 +133,31 @@ def check_is_wrong_credentials_modal(driver):
                     continue
 
                 if any(k in combined for k in err_keywords):
-                    return c.text.replace("\n", " | ")
+                    return (c.text or aria).replace("\n", " | ")
             except Exception:
                 pass
 
-        ps = driver.page_source
-        for phrase in ["Неверные данные", "Wrong credentials", "Identifiants non valides", "Credenciales incorrectas", "Falsche Anmeldedaten"]:
+        # Kiểm tra trực tiếp qua heading hoặc aria-label
+        headings = driver.find_elements(
+            By.XPATH,
+            "//*[@role='heading'][translate(text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'incorrect password' or contains(text(), 'Sai mật khẩu')] | "
+            "//*[@aria-label='Incorrect password' or @aria-label='Sai mật khẩu' or @aria-label='Wrong credentials']"
+        )
+        for h in headings:
+            try:
+                if h.is_displayed():
+                    h_text = h.text.strip() or h.get_attribute("aria-label") or "Incorrect password"
+                    return h_text
+            except Exception:
+                pass
+
+        ps = (driver.page_source or "").lower()
+        phrases_to_check = [
+            "incorrect password", "wrong credentials", "sai mật khẩu", "mật khẩu không chính xác", "mật khẩu không đúng"
+        ]
+        for phrase in phrases_to_check:
             if phrase in ps:
-                return phrase
+                return phrase.title()
 
     except Exception:
         pass

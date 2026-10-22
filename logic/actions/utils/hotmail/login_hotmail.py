@@ -18,7 +18,10 @@ try:
         handle_mailbox_popups,
     )
     from .auth import login_hotmail_account
-    from .language import change_outlook_language_to_vietnamese
+    from .language import (
+        change_outlook_language_to_vietnamese,
+        check_is_outlook_vietnamese,
+    )
     from .facebook_otp import select_recent_facebook_otp_email
 except ImportError:
     from constants import HOTMAIL_LOGIN_URL
@@ -27,7 +30,10 @@ except ImportError:
         handle_mailbox_popups,
     )
     from auth import login_hotmail_account
-    from language import change_outlook_language_to_vietnamese
+    from language import (
+        change_outlook_language_to_vietnamese,
+        check_is_outlook_vietnamese,
+    )
     from facebook_otp import select_recent_facebook_otp_email
 
 
@@ -99,15 +105,20 @@ def get_facebook_otp_from_hotmail(driver, email, password, flow_type="0", max_at
         # 3. Xử lý popup nếu có
         handle_mailbox_popups(driver, flow_type, timeout=10)
 
-        # 4. Chuyển đổi ngôn ngữ sang Tiếng Việt (nếu chưa)
-        change_outlook_language_to_vietnamese(driver, flow_type)
+        # 4. Kiểm tra và chuyển đổi ngôn ngữ sang Tiếng Việt (nếu chưa)
+        is_vi, reason = check_is_outlook_vietnamese(driver)
+        if is_vi:
+            print(f"[Thread-{flow_type}] ✅ Hòm thư Hotmail/Outlook đã là Tiếng Việt ({reason}), không cần đổi ngôn ngữ.")
+        else:
+            print(f"[Thread-{flow_type}] 🌐 Ngôn ngữ Hotmail chưa phải Tiếng Việt, đang mở cài đặt đổi sang Tiếng Việt...")
+            change_outlook_language_to_vietnamese(driver, flow_type)
 
         # 5. Tìm và trích xuất mã OTP Facebook
         print(f"[Thread-{flow_type}] 🔍 Đang quét email tìm mã OTP Facebook (tối đa {max_attempts} lần, mỗi lần cách {retry_delay}s)...")
         otp = select_recent_facebook_otp_email(
             driver,
             flow_type,
-            max_age_minutes=30,
+            max_age_minutes=5,
             max_attempts=max_attempts,
             retry_delay=retry_delay
         )

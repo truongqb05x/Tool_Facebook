@@ -63,9 +63,11 @@ def find_email_otp_modal_elements(driver):
             "[role='link'][label='Get a new code']",
             "[role='link'][aria-label='Get a new code']",
             "span[label='Get a new code']",
+            "//span[contains(translate(., 'GET A NEW CODE', 'get a new code'), 'get a new code') or contains(., 'mã mới') or contains(., 'gửi lại mã') or contains(., 'Nhận mã')]",
+            "//div[@role='button' or @role='link'][contains(translate(., 'GET A NEW CODE', 'get a new code'), 'get a new code') or contains(., 'mã mới') or contains(., 'gửi lại')]",
             "//span[@role='link' or @label][contains(translate(@label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'code') or contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'code') or contains(., 'mã mới') or contains(., 'gửi lại')]",
             "//div[@role='link' or @role='button'][contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'new code') or contains(., 'mã mới')]",
-            "[role='link']"
+            "//a[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'new code') or contains(., 'mã mới') or contains(., 'gửi lại')]"
         ]
         for sel in resend_selectors:
             try:
@@ -131,12 +133,13 @@ def handle_email_otp_flow(driver, email, email_password, flow_type="0") -> bool:
     """
     Quy trình xử lý hoàn chỉnh màn hình yêu cầu mã OTP gửi về Email:
     1. Nhận diện modal và thông tin email đích.
-    2. Gọi get_facebook_otp_from_hotmail để mở tab mới đăng nhập Hotmail lấy mã.
-    3. Nếu quá 10 lần kiểm tra không có mã:
-       - Bấm nút 'Get a new code' (Lấy mã mới) trên Facebook.
+    2. Chủ động nhấn 'Get a new code' đầu tiên để chắc chắn kích hoạt gửi mã mới nhất về email.
+    3. Gọi get_facebook_otp_from_hotmail để mở tab mới đăng nhập Hotmail lấy mã.
+    4. Nếu quá 10 lần kiểm tra vẫn không có mã:
+       - Bấm nút 'Get a new code' (Lấy mã mới) trên Facebook lại một lần nữa.
        - Chờ gửi mã mới và quét Hotmail lần 2 (tối đa 10 lần tiếp theo).
-    4. Nếu vẫn không có mã: Trả về False (báo lỗi).
-    5. Nếu có mã: Nhập mã vào ô và bấm 'Continue'.
+    5. Nếu vẫn không có mã: Trả về False (báo lỗi).
+    6. Nếu có mã: Nhập mã vào ô và bấm 'Continue'.
     """
     email_modal = find_email_otp_modal_elements(driver)
     if not email_modal:
@@ -152,6 +155,15 @@ def handle_email_otp_flow(driver, email, email_password, flow_type="0") -> bool:
     if not get_facebook_otp_from_hotmail:
         print(f"[Thread-{flow_type}] ❌ Chưa nạp được hàm get_facebook_otp_from_hotmail từ module hotmail!")
         return False
+
+    # BƯỚC 0: Chủ động nhấn 'Get a new code' ngay từ đầu để chắc chắn Facebook gửi mã mới về hòm thư
+    resend_btn = email_modal.get("resend_el")
+    if resend_btn:
+        print(f"[Thread-{flow_type}] 👉 Chủ động nhấn 'Get a new code' đầu tiên để chắc chắn kích hoạt gửi mã mới nhất về hòm thư...")
+        click_bloks_button(driver, resend_btn, name="Get a new code (initial)")
+        time.sleep(3)
+    else:
+        print(f"[Thread-{flow_type}] ℹ️ Không phát hiện nút 'Get a new code' ban đầu (mã đã tự động gửi), tiến hành kiểm tra Hotmail...")
 
     # LẦN 1: Mở tab mới đăng nhập Hotmail và quét tối đa 10 lần
     print(f"[Thread-{flow_type}] 🚀 Mở tab mới đăng nhập Hotmail ({email}) để lấy mã OTP lần 1...")

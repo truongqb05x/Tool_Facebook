@@ -11,7 +11,10 @@ from .session import (
     wait_for_login_or_mailbox,
     handle_mailbox_popups,
 )
-from .language import change_outlook_language_to_vietnamese
+from .language import (
+    change_outlook_language_to_vietnamese,
+    check_is_outlook_vietnamese,
+)
 from .facebook_otp import (
     extract_otp_code,
     parse_email_time,
@@ -33,6 +36,7 @@ __all__ = [
     "is_in_mailbox",
     "wait_for_login_or_mailbox",
     "handle_mailbox_popups",
+    "check_is_outlook_vietnamese",
     "change_outlook_language_to_vietnamese",
     "extract_otp_code",
     "parse_email_time",
