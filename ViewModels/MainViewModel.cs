@@ -1109,7 +1109,8 @@ namespace FPlusClone.ViewModels
                     ResetDcomAfter = 2,
                     MaxThreads = threads,
                     LoginMode = runMode,
-                    IsMobileFacebook = (runMode == "m")
+                    IsMobileFacebook = (runMode == "m"),
+                    LoginMethod = 0
                 };
                 string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
                 string configPath = Path.Combine(logicDir, "login_user_pass_config.json");

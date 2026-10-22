@@ -33,11 +33,6 @@ try:
 except Exception:
     pass
 
-print(f"[MAIN] Python: {sys.version}")
-print(f"[MAIN] Script dir: {_SCRIPT_DIR}")
-print(f"[MAIN] Working dir: {os.getcwd()}")
-print(f"[MAIN] Args: {sys.argv}")
-
 try:
     import time
     import shutil
@@ -55,8 +50,6 @@ try:
     from config import config
     from utils.locks import FILE_LOCK
     from core.modes import *
-
-    print("[MAIN] ✅ Import thành công, đang chạy run_cli()...")
 
     if __name__ == '__main__':
         run_cli()

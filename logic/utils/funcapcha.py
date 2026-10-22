@@ -115,15 +115,15 @@ def find_and_click_start_recursive(driver, depth: int = 0, max_depth: int = 4, l
     return False
 
 
-def solve_facebook_funcaptcha_extension(driver, timeout: int = 180, log_prefix: str = "[Captcha-Extension]") -> bool:
+def solve_facebook_funcaptcha_extension(driver, timeout: int = 1200, log_prefix: str = "[Captcha-Extension]") -> bool:
     """
     Giải FunCaptcha (Arkose Labs) trên Facebook bằng OMOCaptcha Extension:
     - Bấm nút 'Start' nếu Arkose đang đợi bấm nút bắt đầu.
     - Để Extension OMOCaptcha tự động phát hiện, trích xuất dải ảnh sprite gốc,
       tính toán nấc xoay và submit hoàn toàn tự động.
     - Giám sát trạng thái checkpoint cho đến khi vượt qua thành công.
+    - Thời gian chờ: 1200 giây (20 phút).
     """
-    print(f"{log_prefix} 🚀 Kích hoạt OMOCaptcha Extension tự động giải FunCaptcha...")
 
     start_time = time.time()
     last_start_click = 0
@@ -134,7 +134,7 @@ def solve_facebook_funcaptcha_extension(driver, timeout: int = 180, log_prefix: 
         # Kiểm tra nếu đã vượt qua checkpoint
         if not is_facebook_security_checkpoint(driver):
             elapsed = time.time() - start_time
-            print(f"{log_prefix} 🎉 VƯỢT CHECKPOINT THÀNH CÔNG! Extension OMOCaptcha đã giải xong ({elapsed:.1f}s).")
+            print(f"{log_prefix} VƯỢT CHECKPOINT THÀNH CÔNG! Extension OMOCaptcha đã giải xong ({elapsed:.1f}s).")
             return True
 
         # Hỗ trợ click nút 'Start' nếu Arkose đang chờ click bắt đầu
@@ -150,7 +150,7 @@ def solve_facebook_funcaptcha_extension(driver, timeout: int = 180, log_prefix: 
         print(f"{log_prefix} 🎉 Captcha đã hoàn thành!")
         return True
 
-    print(f"{log_prefix} ⚠️ Hết thời gian chờ Extension giải Captcha ({timeout}s)!")
+    print(f"{log_prefix} ⚠️ Hết thời gian chờ Extension giải Captcha ({timeout}s / {timeout//60} phút)!")
     return False
 
 
@@ -158,7 +158,7 @@ def solve_facebook_funcaptcha(
     driver,
     api_key: str = None,
     provider: str = None,
-    timeout: int = 180,
+    timeout: int = 1200,
     proxy: dict = None,
     log_prefix: str = "[Captcha]",
     **kwargs
@@ -167,82 +167,3 @@ def solve_facebook_funcaptcha(
     Hàm giải FunCaptcha trên Facebook (sử dụng OMOCaptcha Extension).
     """
     return solve_facebook_funcaptcha_extension(driver, timeout=timeout, log_prefix=log_prefix)
-
-
-if __name__ == "__main__":
-    import sys
-    try:
-        if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-            sys.stdout.reconfigure(encoding='utf-8')
-        if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-            sys.stderr.reconfigure(encoding='utf-8')
-    except Exception:
-        pass
-
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    logic_dir = os.path.dirname(current_dir)
-    if logic_dir not in sys.path:
-        sys.path.insert(0, logic_dir)
-
-    print("=" * 65)
-    print("🚀 CHẠY TEST ĐỘC LẬP: ARKOSE FUNCAPTCHA VỚI OMOCAPTCHA EXTENSION")
-    print("=" * 65)
-
-    try:
-        from utils.driver_utils import create_driver
-        test_uid = "100081142185359"
-        test_pwd = r"TcHFo.30.12.rD@pdrL6LeTvFf"
-        profile_path = os.path.join(logic_dir, "profiles", test_uid)
-
-        print("\n🌐 Khởi tạo trình duyệt Chrome Mobile (Đã nạp sẵn Extension OMOCaptcha)...")
-        driver, _, _ = create_driver(
-            user_data_dir=profile_path,
-            is_mobile=True,
-            window_pos=(0, 0, 500, 700)
-        )
-        print("✅ Khởi tạo trình duyệt thành công!")
-
-        print("\n📱 Truy cập https://m.facebook.com/ ...")
-        driver.get("https://m.facebook.com/")
-        time.sleep(3)
-
-        email_el = driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")
-        pass_el = driver.find_elements(By.ID, "m_login_password") or driver.find_elements(By.NAME, "pass")
-        if email_el and pass_el:
-            print("🔑 Tự động điền tài khoản / mật khẩu test...")
-            email_el[0].send_keys(test_uid)
-            pass_el[0].send_keys(test_pwd)
-            time.sleep(1)
-            btn = driver.find_elements(By.XPATH, "//*[@role='button'][@aria-label='Log in' or @aria-label='Đăng nhập' or contains(., 'Log in') or contains(., 'Đăng nhập')]")
-            if btn:
-                btn[0].click()
-            time.sleep(5)
-
-        print("🔍 Đang kiểm tra xem có màn hình FunCaptcha không...")
-        is_cp = False
-        for _ in range(8):
-            if is_facebook_security_checkpoint(driver):
-                is_cp = True
-                break
-            time.sleep(1)
-
-        if is_cp:
-            print("🛡️ Phát hiện màn hình FunCaptcha! Đang để OMOCaptcha Extension tự động giải...")
-            res = solve_facebook_funcaptcha(
-                driver=driver,
-                timeout=180,
-                log_prefix="[Test-Extension]"
-            )
-            print(f"\n🎯 KẾT QUẢ GIẢI CAPTCHA: {'✅ VƯỢT THÀNH CÔNG' if res else '❌ THẤT BẠI'}")
-        else:
-            print("ℹ️ Không phát hiện checkpoint FunCaptcha trên trang hiện tại.")
-
-        print("\n⏸️ Giữ trình duyệt để bạn quan sát. Đóng cửa sổ Chrome khi muốn dừng test...")
-        while True:
-            _ = driver.window_handles
-            time.sleep(3)
-
-    except KeyboardInterrupt:
-        print("\n🛑 Người dùng dừng test.")
-    except Exception as err:
-        print(f"\n⚠️ Lỗi: {err}")

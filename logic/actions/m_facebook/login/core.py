@@ -85,11 +85,15 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                 if not email_password and idx + 1 < len(parts):
                     email_password = parts[idx + 1].strip()
 
+    # BẮT BUỘC: Nếu chọn phương thức 0 (Username/Password), tuyệt đối không dùng cookie
+    if login_method == 0:
+        cookie_str = ""
+
     driver.get("https://m.facebook.com/")
     
     # Tách cookie thành danh sách dict nếu có
     actual_cookies = []
-    if cookie_str:
+    if cookie_str and login_method != 0:
         for c in cookie_str.split(";"):
             c = c.strip()
             if not c or "=" not in c:
@@ -167,8 +171,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                     return False
                 else:
                     print(f"[Thread-{flow_type}] [{uid}] ⚠️ Không tìm thấy cookie, chuyển sang Username/Password (Chế độ Tự động)...")
-        else:
-            print(f"[Thread-{flow_type}] [{uid}] Đăng nhập bằng Username/Password theo thiết lập...")
 
         # 2. Đăng nhập bằng Username/Password (cho login_method == 0 hoặc fallback của login_method == 2)
         if not logged_in:
@@ -181,15 +183,16 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
             if not logged_in:
                 email_inputs = [inp for inp in (driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")) if inp.is_displayed()]
                 if not email_inputs:
+                    from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal
                     if not find_suspect_automated_behavior_modal(driver):
                         driver.get("https://m.facebook.com/login/")
                         time.sleep(3)
-                    email_inputs = driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")
+                    email_inputs = [inp for inp in (driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")) if inp.is_displayed()]
 
                 if not email_inputs:
                     print(f"[Thread-{flow_type}] [{uid}] ❌ Không tìm thấy form đăng nhập m.facebook!")
                     return False
-            else:
+
                 # Nhập UID
                 email_el = email_inputs[0]
                 try:
@@ -229,49 +232,42 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                 print(f"[Thread-{flow_type}] [{uid}] 👉 Đã nhấn đăng nhập. Đang kiểm tra phản hồi...")
 
                 # VÒNG LẶP KIỂM TRA PHẢN HỒI (Checkpoint Arkose Captcha, Email OTP, Other Device, 2FA, Sai thông tin)
-                for _ in range(15):
-                    time.sleep(1)
+                for loop_idx in range(15):
+                    time.sleep(1.5)
 
-                    if check_is_logged_in(driver, uid):
-                        logged_in = True
-                        break
-
+                    # 0. Kiểm tra sai thông tin đăng nhập
                     modal_err = check_is_wrong_credentials_modal(driver)
                     if modal_err:
                         print(f"[Thread-{flow_type}] [{uid}] ❌ Lỗi đăng nhập: {modal_err}")
                         return False
 
-                    # 0. Kiểm tra /login/save-device/ và cảnh báo hành vi tự động (Automated behavior modal)
-                    if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
-                        time.sleep(1.5)
-                        if check_is_logged_in(driver, uid):
-                            logged_in = True
-                            break
-
-                    # 1. Arkose FunCaptcha Checkpoint
+                    # 1. Arkose FunCaptcha Checkpoint (Ưu tiên giải quyết ngay khi xuất hiện)
                     if is_facebook_security_checkpoint(driver):
                         print(f"[Thread-{flow_type}] [{uid}] 🛡️ Phát hiện màn hình bảo mật Arkose FunCaptcha!")
                         solved = solve_facebook_funcaptcha(driver, log_prefix=f"[Thread-{flow_type}]")
                         if solved:
                             print(f"[Thread-{flow_type}] [{uid}] ✅ Đã xử lý xong FunCaptcha! Đang kiểm tra bước kế tiếp...")
                             time.sleep(3)
-                            # Kiểm tra xem có chuyển tiếp sang Email OTP hay Check other device không
-                            for _ in range(8):
+                            # Kiểm tra xem có chuyển tiếp sang Email OTP, Check other device, hay 2FA không (ƯU TIÊN TRƯỚC DISMISS)
+                            for _ in range(10):
                                 time.sleep(1)
-                                if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
-                                    time.sleep(1)
-                                if check_is_logged_in(driver, uid):
-                                    logged_in = True
-                                    break
                                 if find_email_otp_modal_elements(driver):
                                     if handle_email_otp_flow(driver, email, email_password, flow_type=flow_type):
-                                        time.sleep(3)
+                                        time.sleep(2)
+                                        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
                                         logged_in = check_is_logged_in(driver, uid)
                                     break
                                 if find_check_other_device_modal(driver):
                                     if handle_check_other_device_flow(driver, email=email, email_password=email_password, flow_type=flow_type):
-                                        time.sleep(3)
+                                        time.sleep(2)
+                                        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
                                         logged_in = check_is_logged_in(driver, uid)
+                                    break
+                                # Sau khi chắc chắn không có màn hình OTP / thiết bị khác, mới xử lý Dismiss / Save device
+                                if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
+                                    time.sleep(1)
+                                if check_is_logged_in(driver, uid):
+                                    logged_in = True
                                     break
                         break
 
@@ -322,6 +318,18 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                             time.sleep(3)
                         except Exception as e_2fa:
                             print(f"[Thread-{flow_type}] [{uid}] Lỗi xử lý 2FA: {e_2fa}")
+                        break
+
+                    # 5. Màn hình save-device / Dismiss cảnh báo hành vi
+                    if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
+                        time.sleep(1.5)
+                        if check_is_logged_in(driver, uid):
+                            logged_in = True
+                            break
+
+                    # 6. Kiểm tra xem đã thực sự vào được Bảng tin / Trang chủ hay chưa
+                    if check_is_logged_in(driver, uid):
+                        logged_in = True
                         break
 
                 # Chờ xác nhận đăng nhập hoàn tất (tối đa 20s)

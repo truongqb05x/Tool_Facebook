@@ -249,17 +249,32 @@ def handle_save_device_flow(driver, uid="", flow_type="0") -> bool:
                         click_dismiss_button_reliably(driver, final_btn, uid=uid, flow_type=flow_type)
                         time.sleep(2)
 
-            # BƯỚC 3: Nếu cookie c_user đã có mà URL vẫn còn ở checkpoint hoặc save-device -> điều hướng vào trang chủ
-            curr_url = (driver.current_url or "").lower()
-            if "checkpoint" in curr_url or "save-device" in curr_url or "601051028565049" in curr_url:
-                try:
-                    cookies = driver.get_cookies()
-                    has_c_user = any(c.get("name") == "c_user" for c in cookies)
-                    if has_c_user:
-                        driver.get("https://m.facebook.com/")
-                        time.sleep(2)
-                except Exception:
-                    pass
+            # BƯỚC 3: Điều hướng ngay vào m.facebook.com để làm mới trang và thoát khỏi màn hình checkpoint
+            try:
+                print(f"[Thread-{flow_type}]{uid_tag} 🌐 Đã bấm Dismiss! Đang chuyển hướng vào m.facebook.com...")
+                driver.get("https://m.facebook.com/")
+                time.sleep(2)
+
+                # Nếu sau khi vào m.facebook.com mà vẫn hiển thị màn hình save-device -> bấm OK/Lúc khác
+                curr_url = (driver.current_url or "").lower()
+                if "save-device" in curr_url or "save_device" in curr_url:
+                    for sel in [
+                        "//button[@value='OK' or @name='ok' or contains(translate(., 'OK', 'ok'), 'ok') or contains(., 'Lưu')]",
+                        "//input[@type='submit' and (@value='OK' or contains(@value, 'OK') or contains(@value, 'Lưu'))]",
+                        "//button[@type='submit' and not(contains(@value, 'Cancel')) and not(contains(@value, 'Dismiss'))]",
+                        "//a[contains(@href, 'save-device') or contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác') or contains(., 'Để sau')]",
+                        "//button[contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác')]"
+                    ]:
+                        try:
+                            for b in driver.find_elements(By.XPATH, sel):
+                                if b.is_displayed():
+                                    driver.execute_script("arguments[0].click();", b)
+                                    time.sleep(2)
+                                    break
+                        except Exception:
+                            pass
+            except Exception as e_nav:
+                print(f"[Thread-{flow_type}]{uid_tag} Lỗi điều hướng m.facebook.com: {e_nav}")
 
             return True
 

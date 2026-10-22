@@ -261,20 +261,14 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         _proxy_display = ":".join((proxy_str or "Direct").split(":")[:2])
         
         custom_profile_dir = task_config.get("ProfilePath") if task_config else None
-        print(f"[{uid}] [DBG] execution_mode={execution_mode}, profile_dir={custom_profile_dir!r}")
 
         # Khởi tạo profile và đăng nhập 1 lần duy nhất (không thử lại, không xóa profile)
         for _ in range(1):
             profile_path = get_profile_path(uid, custom_profile_dir)
-            print(f"[{uid}] [DBG] profile_path={profile_path!r}, exists={os.path.exists(profile_path)}")
             if os.path.exists(profile_path):
                 if execution_mode == 2:
-                    print(f"[{uid}] [DBG] Mode 2 - Profile ton tai -> SKIPPED")
                     return "SKIPPED"
-            else:
-                print(f"[{uid}] [DBG] Profile chua ton tai, se tao moi")
 
-            print(f"[{uid}] [DBG] Dang goi create_driver()...")
             driver, wait, _ = create_driver(
                 user_data_dir=profile_path,
                 proxy_config=proxy_config,
@@ -282,7 +276,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 user_agent=user_agent,
                 is_mobile=is_mobile_task
             )
-            print(f"[{uid}] [DBG] create_driver() thanh cong! driver={type(driver).__name__}")
             
             if execution_mode == 6:
                 # Đang giữ Chrome mở. Đóng cửa sổ để kết thúc.
@@ -332,12 +325,13 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                             driver=driver,
                             uid=uid,
                             password=password,
-                            cookie_str=cookie_str,
+                            cookie_str="",  # Tuyệt đối không dùng cookie cho chức năng Login with User|Pass
                             fa2_secret=fa2_secret,
                             email=email,
                             email_password=email_password,
                             account_line=cookie_line,
                             flow_type=str(thread_index),
+                            login_method=0,  # 0: Username/Password
                             task_config=task_config
                         )
                         if login_ok:
@@ -400,7 +394,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         return False
                 else:
                     try:
-                        from actions.utils.login import login_with_credentials
                         print(f"[{uid}] Mở https://www.facebook.com/...")
                         driver.get("https://www.facebook.com/")
                         time.sleep(3)
@@ -465,7 +458,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             
             # --- KIỂM TRA CHẾ ĐỘ M.FACEBOOK (CHO MODE 1 SPAM GROUP & MODE 5 THAM GIA NHÓM) ---
             is_mobile_mode = (execution_mode in (1, 5) and task_config and task_config.get("IsMobileFacebook", False))
-            print(f"[{uid}] [DBG] is_mobile_mode={is_mobile_mode}")
             if is_mobile_mode:
                 try:
                     from actions.m_facebook.login import ensure_m_facebook_logged_in
@@ -491,10 +483,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                     return False
 
             # --- SMART LOGIN LOGIC ---
-            print(f"[{uid}] [DBG] Dang mo facebook.com...")
             driver.get("https://www.facebook.com/")
             time.sleep(5) # Chờ redirect
-            print(f"[{uid}] [DBG] URL hien tai: {driver.current_url!r}")
             
             current_cookies = driver.get_cookies()
             has_c_user = False
@@ -588,9 +578,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 return False
     
             # --- XÁC MINH TRẠNG THÁI LOGIN & FALLBACK LOGIN ---
-            print(f"[{uid}] [DBG] Dang verify_uid lan 1...")
             login_verified = verify_uid(driver, uid)
-            print(f"[{uid}] [DBG] login_verified={login_verified}, current_url={driver.current_url!r}")
             
             if not login_verified:
                 driver.get("https://www.facebook.com/me")
@@ -675,13 +663,10 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 break
 
         if not login_verified and execution_mode != 6:
-            print(f"[{uid}] [DBG] login_verified=False -> return False")
             return False
 
         # Call the dispatcher
-        print(f"[{uid}] [DBG] login_verified=True, goi dispatch_execution_mode(mode={execution_mode})...")
         res = dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, keyword_list, group_join_list, out_group_mode, out_group_list, page_list, page_comment_mode, delete_page_after_comment, ttc_jobs, ttc_comment_mode, cycle_count, task_config, parts, win_pos, proxy_config, user_agent)
-        print(f"[{uid}] [DBG] dispatch_execution_mode() ket qua: {res!r}")
         
         # --- KIỂM TRA CHECKPOINT SAU KHI THỰC HIỆN LOGIC ---
         if driver and execution_mode != 6:
@@ -709,7 +694,6 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             pass
         return False
     finally:
-        print(f"[{uid if 'uid' in locals() else '?'}] [DBG] finally: dang quit Chrome...")
         if driver:
             try:
                 cleanup_seleniumwire(driver)

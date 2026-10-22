@@ -305,24 +305,8 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
     # LUẦU Ý: add_extension() với .crx không có signature sẽ bị Chrome unpack nhưng không activate
     base_proj_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     unpacked_path, _ = _find_extension_paths(base_proj_dir)
-    print("Extension path:", repr(unpacked_path))
-
-    if unpacked_path:
-        manifest_path = os.path.join(unpacked_path, "manifest.json")
-
-        print("Manifest exists:", os.path.isfile(manifest_path))
-
-        if os.path.isfile(manifest_path):
-            with open(manifest_path, "r", encoding="utf-8") as f:
-                manifest = json.load(f)
-
-            print("Extension name:", manifest.get("name"))
-            print("Extension version:", manifest.get("version"))
-            print("Manifest version:", manifest.get("manifest_version"))
     if unpacked_path:
         chrome_options.add_argument(f"--load-extension={unpacked_path}")
-        print("Chrome load-extension argument added.")
-        print("Chrome options:", chrome_options.arguments)
 
     # ===== USER AGENT =====
     if user_agent:

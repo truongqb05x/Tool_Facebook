@@ -19,3 +19,8 @@ temp_images/
 .env
 venv/
 env/
+
+# Extensions
+extensions/
+logic/extensions/
+*.crx

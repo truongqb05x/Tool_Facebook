@@ -310,17 +310,18 @@ def click_dismiss_button_reliably(driver, btn, uid="", flow_type="0", logger=Non
     except Exception as e:
         _log(f"   ├─ [5/6] Lỗi Form Submit: {e}")
 
-    # 5. Native Selenium click & ActionChains
-    try:
-        btn.click()
-        _log(f"   ├─ [6/6] Selenium native btn.click() thành công")
-        clicked = True
-    except Exception as e:
+    # 5. Native Selenium click & ActionChains (CHỈ gọi khi các phương thức JS/CDP ở trên chưa thành công để tránh ChromeDriver bị treo điều hướng)
+    if not clicked:
         try:
-            ActionChains(driver).move_to_element(btn).click().perform()
-            _log(f"   ├─ [6/6] ActionChains click thành công")
+            btn.click()
+            _log(f"   ├─ [6/6] Selenium native btn.click() thành công")
             clicked = True
-        except Exception as e2:
-            _log(f"   ├─ [6/6] Lỗi Native/ActionChains click: {e} | {e2}")
+        except Exception as e:
+            try:
+                ActionChains(driver).move_to_element(btn).click().perform()
+                _log(f"   ├─ [6/6] ActionChains click thành công")
+                clicked = True
+            except Exception as e2:
+                _log(f"   ├─ [6/6] Lỗi Native/ActionChains click: {e} | {e2}")
 
     return clicked

@@ -74,17 +74,39 @@ def check_is_logged_in(driver, uid):
     try:
         curr_url = (driver.current_url or "").lower()
 
-        # 0. Nếu đang có modal cảnh báo hành vi tự động hoặc checkpoint -> CHƯA ĐĂNG NHẬP (bị chặn)
-        from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal, AUTOMATED_BEHAVIOR_KEYWORDS
+        # 0. Nếu đang có modal cảnh báo hành vi tự động thực sự hiển thị trên màn hình -> CHƯA ĐĂNG NHẬP (bị chặn)
+        from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal
         if find_suspect_automated_behavior_modal(driver):
             return False
 
-        ps_lower = (driver.page_source or "").lower()
-        if "601051028565049" in ps_lower or any(kw in ps_lower for kw in AUTOMATED_BEHAVIOR_KEYWORDS):
+        # 0.1 Nếu đang ở màn hình nhập mã Email OTP, Phê duyệt thiết bị khác, hoặc 2FA TOTP -> CHƯA ĐĂNG NHẬP
+        try:
+            from actions.m_facebook.login.email_otp import find_email_otp_modal_elements
+            if find_email_otp_modal_elements(driver):
+                return False
+        except Exception:
+            pass
+
+        try:
+            from actions.m_facebook.login.other_device import find_check_other_device_modal
+            if find_check_other_device_modal(driver):
+                return False
+        except Exception:
+            pass
+
+        if driver.find_elements(By.XPATH, "//input[@name='approvals_code' or @id='approvals_code']"):
             return False
 
-        # 1. Nếu URL còn ở login, checkpoint, recover... -> Chắc chắn chưa vào trang chủ
-        blocked_keywords = ["/login", "checkpoint", "recover", "login_attempt", "two_step_verification", "auth_error"]
+        # 0.2 Nếu đang ở màn hình Arkose FunCaptcha -> CHƯA ĐĂNG NHẬP (phải giải captcha trước)
+        try:
+            from utils.funcapcha import is_facebook_security_checkpoint
+            if is_facebook_security_checkpoint(driver):
+                return False
+        except Exception:
+            pass
+
+        # 1. Nếu URL còn ở login, checkpoint, recover, challenge... -> Chắc chắn chưa vào trang chủ
+        blocked_keywords = ["/login", "checkpoint", "recover", "login_attempt", "two_step_verification", "auth_error", "challenge"]
         if any(b in curr_url for b in blocked_keywords):
             return False
 
@@ -109,13 +131,14 @@ def check_is_logged_in(driver, uid):
             if driver.find_elements(By.XPATH, sel):
                 return True
 
-        # 4. Kiểm tra cookie c_user trong trình duyệt
-        cookies = driver.get_cookies()
-        for c in cookies:
-            if c.get("name") == "c_user":
-                val = str(c.get("value", "")).strip()
-                if val and (str(uid) in val or val.isdigit()):
-                    return True
+        # 4. Kiểm tra cookie c_user trong trình duyệt (chỉ tin cậy khi URL không dính checkpoint/challenge)
+        if not any(b in curr_url for b in ["checkpoint", "challenge", "login"]):
+            cookies = driver.get_cookies()
+            for c in cookies:
+                if c.get("name") == "c_user":
+                    val = str(c.get("value", "")).strip()
+                    if val and (str(uid) in val or val.isdigit()):
+                        return True
 
         # 5. Kiểm tra page_source
         ps = driver.page_source
