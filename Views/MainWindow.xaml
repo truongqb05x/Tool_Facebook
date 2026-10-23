@@ -15,6 +15,7 @@
             </ResourceDictionary.MergedDictionaries>
             <local:MultiCommandParameterConverter x:Key="MultiParamConverter"/>
             <local:RowNumberConverter x:Key="RowNumberConverter"/>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -390,12 +391,60 @@
                             </Style>
                         </DataGrid.RowStyle>
 
-
                         <DataGrid.ContextMenu>
                             <ContextMenu>
+                                <MenuItem Header="Khôi phục tài khoản"
+                                          Command="{Binding RestoreSelectedAccountsCommand}"
+                                          CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}">
+                                    <MenuItem.Style>
+                                        <Style TargetType="MenuItem">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsShowingDeletedAccounts}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PlacementTarget.DataContext.IsShowingDeletedAccounts, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </MenuItem.Style>
+                                </MenuItem>
+                                <Separator>
+                                    <Separator.Style>
+                                        <Style TargetType="Separator">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsShowingDeletedAccounts}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PlacementTarget.DataContext.IsShowingDeletedAccounts, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Separator.Style>
+                                </Separator>
                                 <MenuItem Header="Check &amp; info"/>
                                 <Separator/>
-                                <MenuItem Header="View in Chrome" Command="{Binding ViewInChromeCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
+                                <MenuItem Header="View in Chrome">
+                                    <MenuItem Header="View in m.facebook" Command="{Binding ViewInChromeCommand}">
+                                        <MenuItem.CommandParameter>
+                                            <MultiBinding Converter="{StaticResource MultiParamConverter}">
+                                                <Binding Source="m"/>
+                                                <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
+                                            </MultiBinding>
+                                        </MenuItem.CommandParameter>
+                                    </MenuItem>
+                                    <MenuItem Header="View in www.facebook" Command="{Binding ViewInChromeCommand}">
+                                        <MenuItem.CommandParameter>
+                                            <MultiBinding Converter="{StaticResource MultiParamConverter}">
+                                                <Binding Source="www"/>
+                                                <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
+                                            </MultiBinding>
+                                        </MenuItem.CommandParameter>
+                                    </MenuItem>
+                                </MenuItem>
                                 <MenuItem Header="Login with User|Pass" Command="{Binding LoginUserPassCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
                                 <MenuItem Header="Copy">
                                     <MenuItem Header="Copy UID" Command="{Binding CopyAccountsCommand}">
@@ -515,17 +564,11 @@
                                             </MultiBinding>
                                         </MenuItem.CommandParameter>
                                     </MenuItem>
-                                    <MenuItem Header="Edit Ngôn ngữ" Command="{Binding BulkEditCommand}">
-                                        <MenuItem.CommandParameter>
-                                            <MultiBinding Converter="{StaticResource MultiParamConverter}">
-                                                <Binding Source="Language"/>
-                                                <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
-                                            </MultiBinding>
-                                        </MenuItem.CommandParameter>
-                                    </MenuItem>
                                 </MenuItem>
                                 <MenuItem Header="Xóa">
                                     <MenuItem Header="Xóa dòng chọn" Command="{Binding DeleteSelectedAccountsCommand}" 
+                                              CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
+                                    <MenuItem Header="Xóa profile" Command="{Binding DeleteSelectedProfilesCommand}" 
                                               CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
                                     <MenuItem Header="Xóa tất cả" Command="{Binding DeleteAllAccountsCommand}"/>
                                 </MenuItem>
@@ -535,7 +578,6 @@
                                 <MenuItem Header="Khác"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
-
 
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Binding="{Binding IsSelected}" Width="30" Header="Chọn"/>

@@ -66,7 +66,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         # Chỉ khi nào tab có chỉ định IsMobileFacebook == True thì mới bật mobile UA
         is_mobile_task = False
         if task_config and isinstance(task_config, dict):
-            is_mobile_task = (task_config.get("IsMobileFacebook") is True)
+            is_mobile_task = (task_config.get("IsMobileFacebook") is True or task_config.get("LoginMode") == "m" or task_config.get("ViewMode") == "m")
         
         # --- XỬ LÝ USER-AGENT & COOKIES TỪ COOKIE LINE ---
         user_agent, actual_cookies = resolve_user_agent_and_cookies(
@@ -278,6 +278,12 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             )
             
             if execution_mode == 6:
+                target_url = "https://m.facebook.com/" if is_mobile_task else "https://www.facebook.com/"
+                try:
+                    driver.get(target_url)
+                except Exception:
+                    pass
+
                 # Đang giữ Chrome mở. Đóng cửa sổ để kết thúc.
                 # Tự động phát hiện và nhấn Dismiss nếu Facebook hiện cảnh báo hành vi tự động
                 try:
@@ -337,12 +343,14 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         if login_ok:
                             print(f"[{uid}] UI_STATUS|Live")
                             try:
-                                cookies = driver.get_cookies()
-                                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
-                                if 'c_user' in cookie_dict:
-                                    from utils.file_utils import update_account_cookie
-                                    new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
-                                    update_account_cookie(uid, new_c_str)
+                                from actions.utils.login import is_get_cookie_on_login_enabled
+                                if is_get_cookie_on_login_enabled(task_config):
+                                    cookies = driver.get_cookies()
+                                    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                                    if 'c_user' in cookie_dict:
+                                        from utils.file_utils import update_account_cookie
+                                        new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                                        update_account_cookie(uid, new_c_str)
                             except Exception: pass
                             time.sleep(3)
                             return True
@@ -407,7 +415,20 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
 
                         if is_already_logged:
                             print(f"[{uid}] ✅ Trình duyệt đã có phiên đăng nhập sẵn.")
-                            login_ok = True
+                            try:
+                                from actions.utils.change_language_vie import check_and_change_language_to_vi
+                                check_and_change_language_to_vi(driver, uid)
+                            except Exception as e_lang:
+                                print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ (profile đã login): {e_lang}")
+
+                            time.sleep(2)
+                            curr_url = (driver.current_url or "").lower()
+                            cookies = driver.get_cookies()
+                            if any(c.get('name') == 'c_user' for c in cookies) and "login" not in curr_url and "checkpoint" not in curr_url:
+                                login_ok = True
+                            else:
+                                print(f"[{uid}] ⚠️ Phiên đăng nhập bị mất sau khi kiểm tra ngôn ngữ, thử đăng nhập lại bằng User/Pass...")
+                                login_ok = login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
                         else:
                             login_ok = login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
 
@@ -415,12 +436,14 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                             print(f"[{uid}] UI_STATUS|Live")
                             print(f"[{uid}] ✅ Đăng nhập www.facebook thành công.")
                             try:
-                                cookies = driver.get_cookies()
-                                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
-                                if 'c_user' in cookie_dict:
-                                    from utils.file_utils import update_account_cookie
-                                    new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
-                                    update_account_cookie(uid, new_c_str)
+                                from actions.utils.login import is_get_cookie_on_login_enabled
+                                if is_get_cookie_on_login_enabled(task_config):
+                                    cookies = driver.get_cookies()
+                                    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                                    if 'c_user' in cookie_dict:
+                                        from utils.file_utils import update_account_cookie
+                                        new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                                        update_account_cookie(uid, new_c_str)
                             except Exception: pass
                             time.sleep(3)
                             return True

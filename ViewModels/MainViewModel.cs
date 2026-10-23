@@ -170,7 +170,9 @@ namespace FPlusClone.ViewModels
         public ICommand ImportFromFileCommand { get; }
         public ICommand DeleteFolderCommand { get; }
         public ICommand DeleteSelectedAccountsCommand { get; }
+        public ICommand DeleteSelectedProfilesCommand { get; }
         public ICommand DeleteAllAccountsCommand { get; }
+        public ICommand RestoreSelectedAccountsCommand { get; }
         public ICommand ShowCopyCustomCommand { get; }
         public ICommand CopyAccountsCommand { get; }
         public ICommand BulkEditCommand { get; }
@@ -296,7 +298,22 @@ namespace FPlusClone.ViewModels
 
             ViewInChromeCommand = new RelayCommand(obj =>
             {
-                RunPythonScript("6", obj as IList);
+                string viewMode = "www";
+                IList selectedList = null;
+
+                if (obj is object[] values && values.Length > 0)
+                {
+                    if (values[0] is string modeStr)
+                        viewMode = modeStr;
+                    if (values.Length > 1)
+                        selectedList = values[1] as IList;
+                }
+                else if (obj is IList list)
+                {
+                    selectedList = list;
+                }
+
+                RunPythonScript("6", selectedList, viewMode);
             });
 
             LoginUserPassCommand = new RelayCommand(obj =>
@@ -497,6 +514,94 @@ namespace FPlusClone.ViewModels
                 }
             });
 
+            DeleteSelectedProfilesCommand = new RelayCommand(obj =>
+            {
+                if (obj is IList selectedItems)
+                {
+                    var items = selectedItems.Cast<FacebookAccount>().Distinct().ToList();
+                    if (items.Count > 0)
+                    {
+                        var result = System.Windows.MessageBox.Show(
+                            $"Bạn có chắc chắn muốn xóa profile của {items.Count} tài khoản đã chọn không?",
+                            "Xác nhận xóa profile",
+                            System.Windows.MessageBoxButton.YesNo,
+                            System.Windows.MessageBoxImage.Question);
+
+                        if (result == System.Windows.MessageBoxResult.Yes)
+                        {
+                            _isBulkOperation = true;
+                            IsLoading = true;
+                            ProgressMessage = "Đang xóa profile...";
+                            ProgressTotal = items.Count;
+                            ProgressCurrent = 0;
+
+                            System.Threading.Tasks.Task.Run(() =>
+                            {
+                                int deletedCount = 0;
+                                try
+                                {
+                                    var settings = Views.SettingsViewModel.Load();
+                                    string profilePath = settings?.ProfilePath ?? "";
+
+                                    var candidateDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                    if (!string.IsNullOrEmpty(profilePath)) candidateDirs.Add(profilePath);
+                                    candidateDirs.Add(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "profiles"));
+                                    candidateDirs.Add(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "profiles"));
+
+                                    for (int i = 0; i < items.Count; i++)
+                                    {
+                                        var acc = items[i];
+                                        string targetId = !string.IsNullOrEmpty(acc.Uid) ? acc.Uid : acc.UserName;
+                                        bool deleted = false;
+
+                                        if (!string.IsNullOrEmpty(targetId))
+                                        {
+                                            foreach (var dir in candidateDirs)
+                                            {
+                                                if (System.IO.Directory.Exists(dir))
+                                                {
+                                                    string accProfile = System.IO.Path.Combine(dir, targetId);
+                                                    if (System.IO.Directory.Exists(accProfile))
+                                                    {
+                                                        try
+                                                        {
+                                                            System.IO.Directory.Delete(accProfile, true);
+                                                            deleted = true;
+                                                        }
+                                                        catch { }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (deleted) deletedCount++;
+
+                                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                                        {
+                                            acc.Status = deleted ? "Đã xóa profile" : "Không có profile";
+                                            ProgressCurrent = i + 1;
+                                        });
+
+                                        if (items.Count < 100) System.Threading.Thread.Sleep(5);
+                                    }
+                                }
+                                finally
+                                {
+                                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                                    {
+                                        _isBulkOperation = false;
+                                        IsLoading = false;
+                                        SaveAccounts();
+                                        ItemsView?.Refresh();
+                                        Log($"System: Deleted {deletedCount} profiles for {items.Count} accounts.");
+                                    });
+                                }
+                            });
+                        }
+                    }
+                }
+            });
+
             DeleteAllAccountsCommand = new RelayCommand(_ =>
             {
                 bool isAllFolder = SelectedFolder == "All Folder" || string.IsNullOrEmpty(SelectedFolder);
@@ -540,6 +645,114 @@ namespace FPlusClone.ViewModels
                     Log(isAllFolder
                         ? "System: Deleted all accounts."
                         : $"System: Deleted all accounts in folder '{SelectedFolder}'.");
+                }
+            });
+
+            RestoreSelectedAccountsCommand = new RelayCommand(obj =>
+            {
+                var accountsToRestore = (obj as IList)?.Cast<FacebookAccount>().Distinct().ToList();
+                if (accountsToRestore == null || accountsToRestore.Count == 0)
+                {
+                    accountsToRestore = Accounts.Where(a => a.IsSelected).ToList();
+                    if (accountsToRestore.Count == 0)
+                    {
+                        System.Windows.MessageBox.Show("Vui lòng chọn ít nhất một tài khoản để khôi phục.", "Thông báo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                        return;
+                    }
+                }
+
+                var confirm = System.Windows.MessageBox.Show(
+                    $"Bạn có chắc chắn muốn khôi phục {accountsToRestore.Count} tài khoản đã chọn về danh sách chính không?",
+                    "Xác nhận khôi phục",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Question);
+
+                if (confirm != System.Windows.MessageBoxResult.Yes) return;
+
+                try
+                {
+                    // 1. Nạp danh sách chính hiện tại từ accounts.json
+                    AppDataState mainState = null;
+                    if (File.Exists(_filePath))
+                    {
+                        try
+                        {
+                            mainState = JsonSerializer.Deserialize<AppDataState>(File.ReadAllText(_filePath));
+                        }
+                        catch { }
+                    }
+                    if (mainState == null) mainState = new AppDataState();
+                    if (mainState.Accounts == null) mainState.Accounts = new ObservableCollection<FacebookAccount>();
+                    if (mainState.Folders == null) mainState.Folders = new ObservableCollection<string> { "All Folder", "default" };
+
+                    // 2. Chuyển các tài khoản vào mainState, giữ nguyên Folder và dữ liệu
+                    foreach (var acc in accountsToRestore)
+                    {
+                        acc.IsSelected = false;
+                        if (string.IsNullOrWhiteSpace(acc.Folder))
+                            acc.Folder = "default";
+
+                        // Đảm bảo folder của tài khoản tồn tại trong Folders
+                        if (!mainState.Folders.Contains(acc.Folder) && acc.Folder != "All Folder")
+                        {
+                            mainState.Folders.Add(acc.Folder);
+                        }
+
+                        // Nếu tài khoản đã tồn tại trong accounts.json thì cập nhật thông tin
+                        var existing = mainState.Accounts.FirstOrDefault(a => 
+                            (!string.IsNullOrEmpty(a.Uid) && a.Uid == acc.Uid) ||
+                            (!string.IsNullOrEmpty(a.UserName) && a.UserName == acc.UserName));
+
+                        if (existing != null)
+                        {
+                            UpdateAccountData(existing, acc);
+                            existing.Folder = acc.Folder;
+                        }
+                        else
+                        {
+                            acc.Index = mainState.Accounts.Count + 1;
+                            mainState.Accounts.Add(acc);
+                        }
+                    }
+
+                    // 3. Ghi lại accounts.json
+                    File.WriteAllText(_filePath, JsonSerializer.Serialize(mainState, new JsonSerializerOptions { WriteIndented = true }));
+
+                    // 4. Xóa các tài khoản được khôi phục khỏi file accounts_deleted_backup.json
+                    if (File.Exists(_backupFilePath))
+                    {
+                        try
+                        {
+                            var raw = File.ReadAllText(_backupFilePath);
+                            var records = JsonSerializer.Deserialize<List<DeletedAccountRecord>>(raw) ?? new List<DeletedAccountRecord>();
+                            var uidsToRestore = new HashSet<string>(accountsToRestore.Select(a => a.Uid).Where(u => !string.IsNullOrEmpty(u)));
+                            var userNamesToRestore = new HashSet<string>(accountsToRestore.Select(a => a.UserName).Where(u => !string.IsNullOrEmpty(u)));
+
+                            records.RemoveAll(r => (r.Account != null && (uidsToRestore.Contains(r.Account.Uid) || userNamesToRestore.Contains(r.Account.UserName))));
+
+                            File.WriteAllText(_backupFilePath, JsonSerializer.Serialize(records, new JsonSerializerOptions { WriteIndented = true }));
+                        }
+                        catch (Exception ex)
+                        {
+                            Log($"Lỗi cập nhật backup: {ex.Message}");
+                        }
+                    }
+
+                    Log($"System: Đã khôi phục thành công {accountsToRestore.Count} tài khoản về danh sách chính.");
+
+                    // 5. Chuyển chế độ xem về tab tài khoản chính
+                    IsShowingDeletedAccounts = false;
+
+                    System.Windows.MessageBox.Show(
+                        $"Đã khôi phục thành công {accountsToRestore.Count} tài khoản và chuyển về danh sách chính.",
+                        "Khôi phục thành công",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    Log($"Lỗi khi khôi phục tài khoản: {ex.Message}");
+                    System.Windows.MessageBox.Show($"Có lỗi xảy ra khi khôi phục: {ex.Message}", "Lỗi", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                 }
             });
 
@@ -732,7 +945,12 @@ namespace FPlusClone.ViewModels
         /// </summary>
         public void UpdateAccountNote(string uid, string noteText)
         {
-            var acc = Accounts.FirstOrDefault(a => a.Uid == uid);
+            if (System.Windows.Application.Current?.Dispatcher?.CheckAccess() == false)
+            {
+                System.Windows.Application.Current.Dispatcher.Invoke(() => UpdateAccountNote(uid, noteText));
+                return;
+            }
+            var acc = Accounts.FirstOrDefault(a => a.Uid == uid || a.UserName == uid);
             if (acc == null) return;
             var timestamp = System.DateTime.Now.ToString("dd/MM/yy HH:mm");
             var newEntry = $"[{timestamp}] {noteText}";
@@ -740,6 +958,7 @@ namespace FPlusClone.ViewModels
                 ? newEntry
                 : acc.Note + " | " + newEntry;
             SaveAccounts();
+            ItemsView?.Refresh();
         }
 
         /// <summary>
@@ -900,7 +1119,6 @@ namespace FPlusClone.ViewModels
                 case "Note": initialValue = firstAcc.Note; break;
                 case "Email": initialValue = firstAcc.Email; break;
                 case "PassEmail": initialValue = firstAcc.PassEmail; break;
-                case "Language": initialValue = firstAcc.Language; break;
             }
 
             var vm = new EditValueViewModel($"Sửa {field}", $"Nhập {field} mới:", initialValue);
@@ -923,7 +1141,6 @@ namespace FPlusClone.ViewModels
                         case "Note": acc.Note = newValue; break;
                         case "Email": acc.Email = newValue; break;
                         case "PassEmail": acc.PassEmail = newValue; break;
-                        case "Language": acc.Language = newValue; break;
                     }
                 }
                 SaveAccounts();
@@ -931,7 +1148,7 @@ namespace FPlusClone.ViewModels
             }
         }
 
-        private async void RunPythonScript(string mode, IList selectedList)
+        private async void RunPythonScript(string mode, IList selectedList, string viewMode = "www")
         {
             var selected = selectedList?.Cast<FacebookAccount>().ToList() ?? new List<FacebookAccount>();
             if (selected.Count == 0)
@@ -1002,7 +1219,11 @@ namespace FPlusClone.ViewModels
                     ProfilePath = settings.ProfilePath ?? "",
                     DisableImageLoad = settings.DisableImageLoad,
                     IsResetDcom = false,
-                    ResetDcomAfter = 2
+                    ResetDcomAfter = 2,
+                    MaxThreads = selected.Count > 0 ? selected.Count : 3,
+                    IsMobileFacebook = (viewMode == "m"),
+                    LoginMode = viewMode,
+                    ViewMode = viewMode
                 };
                 string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
                 string configPath = Path.Combine(logicDir, "view_chrome_config.json");

@@ -128,7 +128,6 @@ def is_soft_checkpoint(driver):
             try:
                 from actions.m_facebook.login.automated_modal import handle_save_device_flow
                 handle_save_device_flow(driver)
-                print("Đã kiểm tra và xử lý nút Dismiss cho soft checkpoint.")
                 time.sleep(2)
                 return True
             except Exception:

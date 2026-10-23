@@ -70,14 +70,33 @@ def check_and_change_language_to_vi(driver, username):
         return True
     if getattr(driver, "_lang_checked", False):
         return True
-    setattr(driver, "_lang_checked", True)
-    
-    # Ưu tiên kiểm tra và xử lý nút Dismiss / soft checkpoint trước khi đổi ngôn ngữ
+
+    # 1. Kiểm tra nếu bị văng ra form đăng nhập (nhập UID / Password)
+    try:
+        from utils.helpers import is_logged_out
+        has_login_form = is_logged_out(driver)
+        if not has_login_form:
+            inputs_pass = driver.find_elements(By.CSS_SELECTOR, "input[type='password'], input[name='pass']")
+            if inputs_pass and any(el.is_displayed() for el in inputs_pass):
+                has_login_form = True
+
+        if has_login_form:
+            print(f"[{username}] ⚠️ Phát hiện form đăng nhập UID/Pass trước khi đổi ngôn ngữ. Hủy đổi ngôn ngữ.")
+            return False
+    except Exception as e:
+        print(f"[{username}] Lỗi khi kiểm tra form đăng nhập: {e}")
+
+    # 2. Ưu tiên kiểm tra và xử lý nút Dismiss / checkpoint trước khi đổi ngôn ngữ
     try:
         from utils.helpers import check_and_handle_checkpoint
-        check_and_handle_checkpoint(driver, username, context="Trước khi đổi ngôn ngữ")
+        cp_status = check_and_handle_checkpoint(driver, username, context="Trước khi đổi ngôn ngữ")
+        if cp_status in ["HARD_CHECKPOINT", "SKIPPED_SOFT_CHECKPOINT"]:
+            print(f"[{username}] ⚠️ Dính checkpoint ({cp_status}) trước khi đổi ngôn ngữ. Dừng đổi ngôn ngữ.")
+            return False
     except Exception:
         pass
+
+    setattr(driver, "_lang_checked", True)
 
     def do_click(xpath, fallback_texts=None):
         end_time = time.time() + 30

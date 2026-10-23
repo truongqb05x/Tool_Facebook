@@ -20,6 +20,46 @@ except Exception:
     get_facebook_otp_from_hotmail = None
 
 
+def is_get_cookie_on_login_enabled(cfg=None):
+    """
+    Kiểm tra xem tùy chọn 'Lấy Cookie khi login' (getCookieOnLogin) có được bật hay không.
+    Ưu tiên lấy từ task config (cfg), nếu không có sẽ đọc từ settings.json.
+    """
+    if cfg:
+        val = cfg.get("getCookieOnLogin", cfg.get("GetCookieOnLogin", None))
+        if val is not None:
+            return bool(val)
+
+    try:
+        curr = os.getcwd()
+        for _ in range(5):
+            candidate = os.path.join(curr, "settings.json")
+            if os.path.exists(candidate):
+                with open(candidate, "r", encoding="utf-8") as f:
+                    settings_data = json.load(f)
+                    return bool(settings_data.get("getCookieOnLogin", settings_data.get("GetCookieOnLogin", False)))
+            curr = os.path.dirname(curr)
+    except Exception:
+        pass
+
+    candidate_paths = [
+        "settings.json",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "settings.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "settings.json"),
+    ]
+    for p in candidate_paths:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    settings_data = json.load(f)
+                    return bool(settings_data.get("getCookieOnLogin", settings_data.get("GetCookieOnLogin", False)))
+            except Exception:
+                pass
+    return False
+
+
 def desktop_find_email_otp_input(driver):
     """
     Tìm ô nhập mã OTP Email trên giao diện Facebook Desktop theo đúng DOM thực tế:
@@ -102,60 +142,77 @@ def desktop_handle_email_otp(driver, email="", email_password="", flow_type="0")
         driver.switch_to.default_content()
         if not is_on_email_otp_screen(driver):
             return False
-
-        print(f"[Thread-{flow_type}] 📧 Đang xử lý form nhập mã OTP Email...")
         if not email or not email_password:
-            print(f"[Thread-{flow_type}] ⚠️ Cảnh báo: Thiếu email hoặc mật khẩu Hotmail (email='{email}', pass={'*' * len(email_password) if email_password else 'TRỐNG'}) để lấy mã!")
             return False
-
         if not get_facebook_otp_from_hotmail:
-            print(f"[Thread-{flow_type}] ❌ Không nạp được module get_facebook_otp_from_hotmail!")
             return False
 
-        # Thử tìm và click 'Get a new code' nếu có
-        try:
-            resend_btns = driver.find_elements(
-                By.XPATH,
-                "//*[(@role='button' or self::span or self::a or self::div) and (contains(translate(., 'GET A NEW CODE', 'get a new code'), 'get a new code') or contains(., 'mã mới') or contains(., 'gửi lại mã'))]"
-            )
-            for rb in resend_btns:
-                if rb.is_displayed() and rb.text.strip():
-                    print(f"[Thread-{flow_type}] 👉 Nhấn 'Get a new code' để kích hoạt gửi mã...")
-                    try:
-                        rb.click()
-                    except Exception:
-                        driver.execute_script("arguments[0].click();", rb)
-                    time.sleep(2)
-                    break
-        except Exception:
-            pass
-
-        print(f"[Thread-{flow_type}] 🚀 Đang mở tab Hotmail ({email}) để lấy mã OTP Facebook...")
-        otp = get_facebook_otp_from_hotmail(driver, email=email, password=email_password, flow_type=flow_type, max_attempts=10, retry_delay=5)
-        if not otp:
+        # Thử tìm và click nút gửi mã / gửi lại mã nếu có trên Desktop
+        # Khớp chính xác phần tử nút (role='button', role='link', button, a) như:
+        # <div role="button" tabindex="0">Get a new code</div>
+        # Tránh bắt nhầm các thẻ cha <div>, <span> bọc bên ngoài văn bản
+        resend_xpath = (
+            "//*[(@role='button' or @role='link' or self::button or self::a or (@tabindex='0' and not(self::input or self::textarea))) and ("
+            "contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'get a new code') or "
+            "contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'send code again') or "
+            "contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'resend code') or "
+            "contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'resend') or "
+            "contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'didn') or "
+            "contains(translate(., 'LẤY MÃ MỚI', 'lấy mã mới'), 'lấy mã mới') or "
+            "contains(., 'mã mới') or contains(., 'Mã mới') or "
+            "contains(., 'gửi lại mã') or contains(., 'Gửi lại mã') or "
+            "contains(., 'nhận mã mới') or contains(., 'Nhận mã mới') or "
+            "contains(., 'chưa nhận được mã') or contains(., 'Chưa nhận được mã')"
+            ")]"
+        )
+        def _try_click_resend_button():
             try:
-                resend_btns = driver.find_elements(
-                    By.XPATH,
-                    "//*[(@role='button' or self::span or self::a or self::div) and (contains(translate(., 'GET A NEW CODE', 'get a new code'), 'get a new code') or contains(., 'mã mới') or contains(., 'gửi lại mã'))]"
-                )
-                for rb in resend_btns:
-                    if rb.is_displayed() and rb.text.strip():
-                        print(f"[Thread-{flow_type}] 👉 Thử bấm 'Get a new code' lần 2...")
+                driver.switch_to.default_content()
+                btns = driver.find_elements(By.XPATH, resend_xpath)
+                for btn in btns:
+                    if btn.is_displayed() and btn.text.strip():
+                        print(f"[Thread-{flow_type}] 👉 Tìm thấy và nhấn nút gửi lại mã ({btn.text.strip()[:30]})...")
                         try:
-                            rb.click()
+                            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", btn)
                         except Exception:
-                            driver.execute_script("arguments[0].click();", rb)
-                        time.sleep(3)
-                        break
+                            pass
+                        try:
+                            btn.click()
+                        except Exception:
+                            try:
+                                driver.execute_script("arguments[0].click();", btn)
+                            except Exception:
+                                driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window}));", btn)
+                        return True
             except Exception:
                 pass
+            return False
+
+        # Chờ tối đa 30s để tìm và ấn nút 'Get a new code' trước khi mở Hotmail login
+        # Nếu quá 30s không ấn được thì vẫn tiếp tục mở Hotmail lấy mã bình thường
+        clicked_resend = False
+        start_wait_resend = time.time()
+        print(f"[Thread-{flow_type}] ⏳ Đang chờ nút 'Get a new code' (tối đa 30s)...")
+        while time.time() - start_wait_resend < 30:
+            if _try_click_resend_button():
+                clicked_resend = True
+                time.sleep(3)  # Chờ 3s để hệ thống Facebook ghi nhận và gửi mã mới
+                break
+            time.sleep(1)
+
+        if not clicked_resend:
+            print(f"[Thread-{flow_type}] ⚠️ Quá 30s không ấn được nút gửi lại mã, tiếp tục mở Hotmail lấy mã...")
+
+        otp = get_facebook_otp_from_hotmail(driver, email=email, password=email_password, flow_type=flow_type, max_attempts=10, retry_delay=5)
+        if not otp:
+            if _try_click_resend_button():
+                print(f"[Thread-{flow_type}] 👉 Đã nhấn gửi lại mã lần 2, thử lấy lại mã từ Hotmail...")
+                time.sleep(3)
             otp = get_facebook_otp_from_hotmail(driver, email=email, password=email_password, flow_type=flow_type, max_attempts=10, retry_delay=5)
 
         if not otp:
-            print(f"[Thread-{flow_type}] ❌ Không lấy được mã OTP từ Hotmail!")
             return False
 
-        print(f"[Thread-{flow_type}] 🎉 Đã lấy được mã OTP: {otp}. Đang điền vào Facebook...")
         otp_inp = desktop_find_email_otp_input(driver)
         if not otp_inp:
             time.sleep(2)
@@ -211,7 +268,6 @@ def desktop_handle_email_otp(driver, email="", email_password="", flow_type="0")
                     break
 
             if cont_btn:
-                print(f"[Thread-{flow_type}] 👉 Bấm nút Continue sau khi nhập OTP...")
                 try:
                     cont_btn.click()
                 except Exception:
@@ -270,9 +326,6 @@ def desktop_handle_choose_confirm_way(driver, email="", email_password="", flow_
 
         if not email_input and not email_label:
             return False
-
-        print(f"[Thread-{flow_type}] 📋 Phát hiện màn hình 'Choose a way to confirm it’s you'!")
-        print(f"[Thread-{flow_type}] 👉 Đang chọn tùy chọn: Gửi mã về Email...")
 
         target_click = email_label or email_input
         try:
@@ -388,8 +441,6 @@ def desktop_handle_try_another_way(driver, email="", email_password="", flow_typ
 
         if not btn_try:
             return False
-
-        print(f"[Thread-{flow_type}] 📱 Phát hiện nút 'Try another way' (Thử cách khác)!")
         try:
             driver.execute_script("arguments[0].scrollIntoView({behavior: 'smooth', block: 'center'});", btn_try)
             time.sleep(0.3)
@@ -494,7 +545,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
                 fa2_secret = file_fa2
 
         if email:
-            print(f"[Thread-{flow_type}] [{username}] ℹ️ Thông tin Email: {email} | PassEmail: {'*' * len(email_password) if email_password else 'CHƯA CÓ'}")
+            pass
         else:
             print(f"[Thread-{flow_type}] [{username}] ⚠️ Không tìm thấy Email trong dữ liệu tài khoản!")
 
@@ -704,7 +755,6 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
 
             # 3. ƯU TIÊN SỐ 1: Nếu đang ở màn hình nhập mã OTP Email -> xử lý ngay lập tức!
             if is_on_email_otp_screen(driver):
-                print(f"[Thread-{flow_type}] [{username}] 📧 Phát hiện màn hình yêu cầu mã xác minh OTP Email!")
                 if desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type):
                     time.sleep(3)
                     cookies = driver.get_cookies()
@@ -926,15 +976,16 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
 
         # 7. Sau khi success → check modal "Nhớ mật khẩu" + về trang chủ + đổi ngôn ngữ
         if success:
-            # Tự động cập nhật cookie mới vào accounts.json nếu có cookie c_user
+            # Cập nhật cookie mới vào accounts.json nếu có bật tùy chọn GetCookieOnLogin
             try:
-                cookies = driver.get_cookies()
-                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
-                if 'c_user' in cookie_dict:
-                    new_cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
-                    from utils.file_utils import update_account_cookie
-                    update_account_cookie(username, new_cookie_str)
-                    print(f"[{username}] Đã cập nhật cookie mới vào accounts.json thành công!")
+                if is_get_cookie_on_login_enabled():
+                    cookies = driver.get_cookies()
+                    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                    if 'c_user' in cookie_dict:
+                        new_cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                        from utils.file_utils import update_account_cookie
+                        update_account_cookie(username, new_cookie_str)
+                        print(f"[{username}] Đã cập nhật cookie mới vào accounts.json thành công!")
             except Exception:
                 pass
 
@@ -1012,29 +1063,7 @@ def verify_and_relogin(driver, uid, cfg):
     if is_logged_in:
         # Trường hợp ĐÃ LOGIN TỪ TRƯỚC: lấy và cập nhật cookie nếu có bật tùy chọn GetCookieOnLogin
         try:
-            get_cookie = False
-            if cfg:
-                get_cookie = cfg.get("getCookieOnLogin", cfg.get("GetCookieOnLogin", False))
-
-            if not get_cookie:
-                candidate_paths = [
-                    "settings.json",
-                    os.path.join(os.getcwd(), "settings.json"),
-                    os.path.join(os.path.dirname(os.getcwd()), "settings.json"),
-                    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.json"),
-                    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "settings.json"),
-                ]
-                for p in candidate_paths:
-                    if os.path.exists(p):
-                        try:
-                            with open(p, "r", encoding="utf-8") as f:
-                                settings_data = json.load(f)
-                                get_cookie = settings_data.get("getCookieOnLogin", settings_data.get("GetCookieOnLogin", False))
-                            break
-                        except Exception:
-                            pass
-
-            if get_cookie:
+            if is_get_cookie_on_login_enabled(cfg):
                 cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
                 if 'c_user' in cookie_dict:
                     cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
@@ -1128,7 +1157,6 @@ def verify_and_relogin(driver, uid, cfg):
                     print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
             
             if not res:
-                print(f"[{uid}] Login Cookie thất bại.")
                 if login_method == 2:
                     print(f"[{uid}] Chuyển sang Username/Password (Chế độ Tự động)...")
                     res = login_with_credentials(driver, uid, password, fa2_secret=fa2, email=email, email_password=email_password, account_line=account_line)
@@ -1144,18 +1172,6 @@ def verify_and_relogin(driver, uid, cfg):
 
     if not res or res in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
         print(f"[{uid}] Đăng nhập lại thất bại, bỏ qua task này.")
-        
-
-        msg = (
-            f"🚨 <b>THÔNG BÁO TÀI KHOẢN DIE</b> 🚨\n\n"
-            f"👤 <b>UID:</b> <code>{uid}</code>"
-        )
-        try:
-            from utils.bot_telegram import send_telegram_message
-            send_telegram_message(msg)
-        except Exception as e:
-            print(f"[{uid}] Không thể gửi thông báo Telegram: {e}")
-
         return False
     print(f"[{uid}] Đăng nhập lại thành công!")
     return True

@@ -251,7 +251,6 @@ namespace FPlusClone.ViewModels
             IsRunning = true;
             StatusText = "Đang chạy";
             LogText = "";
-            Log($"Bắt đầu tham gia nhóm trên giao diện: {(IsMobileFacebook ? "m.facebook" : "www.facebook")}...");
             
             try
             {

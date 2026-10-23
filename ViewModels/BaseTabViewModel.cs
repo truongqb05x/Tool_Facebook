@@ -273,6 +273,23 @@ namespace FPlusClone.ViewModels
                 var mainVm = Application.Current?.MainWindow?.DataContext as MainViewModel;
                 mainVm?.UpdateAccountLanguage(uidStr, lang);
             }
+
+            var matchNote = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_NOTE\|(.*)");
+            if (matchNote.Success)
+            {
+                string uidStr = matchNote.Groups[1].Value.Trim();
+                string note = matchNote.Groups[2].Value.Trim();
+                var mainVm = Application.Current?.MainWindow?.DataContext as MainViewModel;
+                mainVm?.UpdateAccountNote(uidStr, note);
+            }
+
+            var matchLoginFail = System.Text.RegularExpressions.Regex.Match(data, @"\[(.*?)\]\s*UI_LOGIN_FAILED");
+            if (matchLoginFail.Success)
+            {
+                string uidStr = matchLoginFail.Groups[1].Value.Trim();
+                var mainVm = Application.Current?.MainWindow?.DataContext as MainViewModel;
+                mainVm?.UpdateAccountNote(uidStr, "Login fail");
+            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

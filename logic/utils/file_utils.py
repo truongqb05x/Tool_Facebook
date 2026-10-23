@@ -84,10 +84,13 @@ def update_account_cookie(uid, cookie_str):
         print(f"[{uid}] Lỗi khi cập nhật cookie vào accounts.json: {e}")
 
 def update_account_note(uid, note_str):
+    if not uid:
+        return
     candidates = [
         os.path.join(os.getcwd(), "accounts.json"),
         os.path.join(os.path.dirname(os.getcwd()), "accounts.json"),
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "accounts.json"),
         "accounts.json"
     ]
     accounts_path = None
@@ -96,7 +99,9 @@ def update_account_note(uid, note_str):
             accounts_path = p
             break
 
+    target = str(uid).strip()
     if not accounts_path:
+        print(f"[{target}] UI_NOTE|{note_str}", flush=True)
         return
 
     try:
@@ -106,16 +111,25 @@ def update_account_note(uid, note_str):
         modified = False
         accounts = app_data.get("Accounts", [])
         for acc in accounts:
-            if acc.get("Uid") == uid:
-                acc["Note"] = note_str
-                modified = True
+            if str(acc.get("Uid", "")).strip() == target or str(acc.get("UserName", "")).strip() == target:
+                existing_note = acc.get("Note", "") or ""
+                if existing_note:
+                    if note_str not in existing_note:
+                        acc["Note"] = f"{existing_note} | {note_str}"
+                        modified = True
+                else:
+                    acc["Note"] = note_str
+                    modified = True
                 break
                 
         if modified:
             with open(accounts_path, 'w', encoding='utf-8') as fw:
                 json.dump(app_data, fw, ensure_ascii=False, indent=2)
+            print(f"[{target}] Đã cập nhật note '{note_str}' vào accounts.json.")
+        print(f"[{target}] UI_NOTE|{note_str}", flush=True)
     except Exception as e:
-        print(f"[{uid}] Lỗi khi cập nhật note vào accounts.json: {e}")
+        print(f"[{target}] Lỗi khi cập nhật note vào accounts.json: {e}")
+        print(f"[{target}] UI_NOTE|{note_str}", flush=True)
 
 
 def resolve_user_agent_and_cookies(cookie_str, uid, is_mobile_task=False):
