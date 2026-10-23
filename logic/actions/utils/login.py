@@ -7,8 +7,458 @@ from selenium.webdriver.common.action_chains import ActionChains
 from utils.waiter import wait_for_element_with_retry
 import json, os
 from actions.utils.change_language_vie import check_and_change_language_to_vi
+from actions.m_facebook.login.detector import (
+    check_is_wrong_credentials_modal,
+)
+from utils.funcapcha import (
+    solve_facebook_funcaptcha,
+    is_facebook_security_checkpoint,
+)
+try:
+    from actions.utils.hotmail.login_hotmail import get_facebook_otp_from_hotmail
+except Exception:
+    get_facebook_otp_from_hotmail = None
 
-def login_with_credentials(driver, username, password, fa2_secret=None):
+
+def desktop_find_email_otp_input(driver):
+    """
+    Tìm ô nhập mã OTP Email trên giao diện Facebook Desktop theo đúng DOM thực tế:
+    <input id="_r_1a_" type="text" name="email" ...>
+    <label for="_r_1a_">Code</label>
+    """
+    try:
+        driver.switch_to.default_content()
+
+        # 1. Tìm input liên kết với label 'Code' hoặc 'Mã'
+        labels = driver.find_elements(By.XPATH, "//label[contains(translate(., 'CODE', 'code'), 'code') or contains(., 'Mã') or contains(., 'mã')]")
+        for lbl in labels:
+            try:
+                for_id = lbl.get_attribute("for")
+                if for_id:
+                    inp = driver.find_element(By.ID, for_id)
+                    if inp and inp.is_displayed():
+                        return inp
+            except Exception:
+                pass
+            try:
+                parent = lbl.find_element(By.XPATH, "./..")
+                inps = parent.find_elements(By.XPATH, ".//input")
+                for inp in inps:
+                    if inp.is_displayed():
+                        return inp
+            except Exception:
+                pass
+
+        # 2. Nếu trang có tiêu đề 'Check your email' / 'Enter the code' -> tìm input trong form
+        page_source_lower = (driver.page_source or "").lower()
+        if "check your email" in page_source_lower or "enter the code" in page_source_lower or "kiểm tra email" in page_source_lower or "nhập mã" in page_source_lower:
+            form_inputs = driver.find_elements(By.XPATH, "//form//input[@type='text' or not(@type) or @type='number']")
+            for inp in form_inputs:
+                if inp.is_displayed():
+                    return inp
+
+        # 3. Các selector khác
+        selectors = [
+            "//input[@name='approvals_code']",
+            "//input[@id='approvals_code']",
+            "//input[@id='recovery_code_entry']",
+            "//input[@inputmode='numeric']",
+            "//input[@type='text' or @type='number' or not(@type)][contains(translate(@aria-label, 'CODE', 'code'), 'code') or contains(@aria-label, 'mã') or contains(@placeholder, 'code') or contains(@placeholder, 'mã')]"
+        ]
+        for sel in selectors:
+            els = driver.find_elements(By.XPATH, sel)
+            for el in els:
+                if el.is_displayed():
+                    return el
+    except Exception:
+        pass
+    return None
+
+
+def is_on_email_otp_screen(driver):
+    """Kiểm tra xem trang hiện tại có đang là màn hình nhập OTP Email hay không."""
+    try:
+        driver.switch_to.default_content()
+        # 1. Có ô nhập OTP
+        if desktop_find_email_otp_input(driver):
+            return True
+        # 2. Hoặc chứa các dấu hiệu của màn hình Check your email
+        page_text = (driver.page_source or "").lower()
+        if ("check your email" in page_text or "kiểm tra email" in page_text or "enter the code" in page_text or "nhập mã" in page_text) and ("@hotmail" in page_text or "@gmail" in page_text or "@" in page_text or "code" in page_text or "mã" in page_text):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def desktop_handle_email_otp(driver, email="", email_password="", flow_type="0"):
+    """
+    Tự động xử lý form nhập mã OTP Email trên Facebook Desktop:
+    1. Kiểm tra xem có đang ở form nhập mã OTP không.
+    2. Gọi get_facebook_otp_from_hotmail để lấy mã.
+    3. Điền mã vào ô và click Continue / Enter.
+    """
+    try:
+        driver.switch_to.default_content()
+        if not is_on_email_otp_screen(driver):
+            return False
+
+        print(f"[Thread-{flow_type}] 📧 Đang xử lý form nhập mã OTP Email...")
+        if not email or not email_password:
+            print(f"[Thread-{flow_type}] ⚠️ Cảnh báo: Thiếu email hoặc mật khẩu Hotmail (email='{email}', pass={'*' * len(email_password) if email_password else 'TRỐNG'}) để lấy mã!")
+            return False
+
+        if not get_facebook_otp_from_hotmail:
+            print(f"[Thread-{flow_type}] ❌ Không nạp được module get_facebook_otp_from_hotmail!")
+            return False
+
+        # Thử tìm và click 'Get a new code' nếu có
+        try:
+            resend_btns = driver.find_elements(
+                By.XPATH,
+                "//*[(@role='button' or self::span or self::a or self::div) and (contains(translate(., 'GET A NEW CODE', 'get a new code'), 'get a new code') or contains(., 'mã mới') or contains(., 'gửi lại mã'))]"
+            )
+            for rb in resend_btns:
+                if rb.is_displayed() and rb.text.strip():
+                    print(f"[Thread-{flow_type}] 👉 Nhấn 'Get a new code' để kích hoạt gửi mã...")
+                    try:
+                        rb.click()
+                    except Exception:
+                        driver.execute_script("arguments[0].click();", rb)
+                    time.sleep(2)
+                    break
+        except Exception:
+            pass
+
+        print(f"[Thread-{flow_type}] 🚀 Đang mở tab Hotmail ({email}) để lấy mã OTP Facebook...")
+        otp = get_facebook_otp_from_hotmail(driver, email=email, password=email_password, flow_type=flow_type, max_attempts=10, retry_delay=5)
+        if not otp:
+            try:
+                resend_btns = driver.find_elements(
+                    By.XPATH,
+                    "//*[(@role='button' or self::span or self::a or self::div) and (contains(translate(., 'GET A NEW CODE', 'get a new code'), 'get a new code') or contains(., 'mã mới') or contains(., 'gửi lại mã'))]"
+                )
+                for rb in resend_btns:
+                    if rb.is_displayed() and rb.text.strip():
+                        print(f"[Thread-{flow_type}] 👉 Thử bấm 'Get a new code' lần 2...")
+                        try:
+                            rb.click()
+                        except Exception:
+                            driver.execute_script("arguments[0].click();", rb)
+                        time.sleep(3)
+                        break
+            except Exception:
+                pass
+            otp = get_facebook_otp_from_hotmail(driver, email=email, password=email_password, flow_type=flow_type, max_attempts=10, retry_delay=5)
+
+        if not otp:
+            print(f"[Thread-{flow_type}] ❌ Không lấy được mã OTP từ Hotmail!")
+            return False
+
+        print(f"[Thread-{flow_type}] 🎉 Đã lấy được mã OTP: {otp}. Đang điền vào Facebook...")
+        otp_inp = desktop_find_email_otp_input(driver)
+        if not otp_inp:
+            time.sleep(2)
+            otp_inp = desktop_find_email_otp_input(driver)
+
+        if otp_inp:
+            try:
+                otp_inp.clear()
+            except Exception:
+                pass
+            time.sleep(0.3)
+
+            # 1. Kích hoạt sự kiện input qua Javascript để React cập nhật trạng thái bật nút Continue
+            try:
+                driver.execute_script("""
+                    var el = arguments[0];
+                    var val = arguments[1];
+                    el.focus();
+                    el.value = val;
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                """, otp_inp, str(otp).strip())
+            except Exception:
+                pass
+
+            # 2. Gửi phím trực tiếp
+            try:
+                otp_inp.send_keys(Keys.CONTROL + "a")
+                for ch in str(otp).strip():
+                    otp_inp.send_keys(ch)
+                    time.sleep(0.08)
+            except Exception:
+                pass
+
+            time.sleep(1.5)
+
+            continue_selectors = [
+                "//div[@role='button'][.//*[normalize-space()='Continue' or normalize-space()='Tiếp tục']][not(@aria-disabled='true')]",
+                "//div[@role='button'][.//*[normalize-space()='Continue' or normalize-space()='Tiếp tục']]",
+                "//span[normalize-space()='Continue' or normalize-space()='Tiếp tục']/ancestor::div[@role='button'][1]",
+                "//button[.//*[normalize-space()='Continue' or normalize-space()='Tiếp tục']]",
+                "//div[@role='button'][@aria-label='Continue' or @aria-label='Tiếp tục']",
+                "//button[@type='submit' or contains(translate(., 'CONTINUE', 'continue'), 'continue') or contains(., 'Tiếp tục')]"
+            ]
+            cont_btn = None
+            for sel in continue_selectors:
+                found = driver.find_elements(By.XPATH, sel)
+                for b in found:
+                    if b.is_displayed():
+                        cont_btn = b
+                        break
+                if cont_btn:
+                    break
+
+            if cont_btn:
+                print(f"[Thread-{flow_type}] 👉 Bấm nút Continue sau khi nhập OTP...")
+                try:
+                    cont_btn.click()
+                except Exception:
+                    driver.execute_script("arguments[0].click();", cont_btn)
+            else:
+                otp_inp.send_keys(Keys.ENTER)
+
+            time.sleep(5)
+            return True
+
+    except Exception as e:
+        print(f"[Thread-{flow_type}] Lỗi desktop_handle_email_otp: {e}")
+    return False
+
+
+def desktop_handle_choose_confirm_way(driver, email="", email_password="", flow_type="0"):
+    """
+    Xử lý màn hình 'Choose a way to confirm it’s you' theo đúng HTML Facebook Desktop:
+    <div aria-label="Choose a way to confirm it’s you" role="radiogroup">
+       <label ...>
+          <input type="radio" value="EMAIL" name="challenge">
+          ...Email...
+          ...We’ll send a code to w************5@hotmail.com...
+       </label>
+       <div role="button" tabindex="0">...<span>Continue</span>...</div>
+    </div>
+    """
+    try:
+        driver.switch_to.default_content()
+
+        email_input = None
+        email_label = None
+
+        inputs = driver.find_elements(By.XPATH, "//input[@type='radio'][@value='EMAIL' or contains(translate(@value, 'EMAIL', 'email'), 'email')]")
+        for inp in inputs:
+            email_input = inp
+            try:
+                email_label = inp.find_element(By.XPATH, "./ancestor::label[1]")
+            except Exception:
+                pass
+            break
+
+        if not email_input:
+            labels = driver.find_elements(
+                By.XPATH,
+                "//label[contains(., 'Email') or contains(., 'email') or contains(., '@')]"
+            )
+            for lbl in labels:
+                if lbl.is_displayed():
+                    email_label = lbl
+                    try:
+                        email_input = lbl.find_element(By.XPATH, ".//input[@type='radio']")
+                    except Exception:
+                        pass
+                    break
+
+        if not email_input and not email_label:
+            return False
+
+        print(f"[Thread-{flow_type}] 📋 Phát hiện màn hình 'Choose a way to confirm it’s you'!")
+        print(f"[Thread-{flow_type}] 👉 Đang chọn tùy chọn: Gửi mã về Email...")
+
+        target_click = email_label or email_input
+        try:
+            driver.execute_script("arguments[0].scrollIntoView({behavior: 'smooth', block: 'center'});", target_click)
+            time.sleep(0.3)
+        except Exception:
+            pass
+
+        try:
+            target_click.click()
+        except Exception:
+            pass
+
+        if email_input:
+            try:
+                driver.execute_script("""
+                    var inp = arguments[0];
+                    inp.checked = true;
+                    inp.setAttribute('aria-checked', 'true');
+                    ['click', 'change', 'input'].forEach(function(evt) {
+                        inp.dispatchEvent(new Event(evt, {bubbles: true}));
+                    });
+                """, email_input)
+            except Exception:
+                pass
+
+        time.sleep(1.2)
+
+        # 2. Tìm và click nút Continue
+        continue_selectors = [
+            "//div[@role='button'][.//*[normalize-space()='Continue' or normalize-space()='Tiếp tục']]",
+            "//span[normalize-space()='Continue' or normalize-space()='Tiếp tục']/ancestor::div[@role='button'][1]",
+            "//button[.//*[normalize-space()='Continue' or normalize-space()='Tiếp tục']]",
+            "//div[@role='button'][@aria-label='Continue' or @aria-label='Tiếp tục' or contains(translate(@aria-label, 'CONTINUE', 'continue'), 'continue') or contains(., 'Continue') or contains(., 'Tiếp tục')]",
+            "//button[@type='submit' or contains(translate(., 'CONTINUE', 'continue'), 'continue') or contains(., 'Tiếp tục')]"
+        ]
+        cont_btn = None
+        for sel in continue_selectors:
+            found = driver.find_elements(By.XPATH, sel)
+            for b in found:
+                if b.is_displayed():
+                    cont_btn = b
+                    break
+            if cont_btn:
+                break
+
+        if cont_btn:
+            print(f"[Thread-{flow_type}] 👉 Đang nhấn nút 'Continue' (Tiếp tục)...")
+            try:
+                cont_btn.click()
+            except Exception:
+                driver.execute_script("""
+                    var b = arguments[0];
+                    ['mousedown', 'mouseup', 'click'].forEach(function(t) {
+                        b.dispatchEvent(new MouseEvent(t, {view: window, bubbles: true, cancelable: true}));
+                    });
+                """, cont_btn)
+        else:
+            print(f"[Thread-{flow_type}] ⚠️ Không tìm thấy nút Continue, thử Enter...")
+            try:
+                target_click.send_keys(Keys.ENTER)
+            except Exception:
+                pass
+
+        time.sleep(3)
+
+        # 3. Chờ form nhập mã OTP Email và chuyển ngay sang luồng lấy mã
+        for _ in range(15):
+            if is_on_email_otp_screen(driver):
+                print(f"[Thread-{flow_type}] ✅ Đã chuyển tiếp thành công sang form nhập OTP Email!")
+                return desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type)
+            time.sleep(1)
+
+        return True
+    except Exception as e:
+        print(f"[Thread-{flow_type}] Lỗi desktop_handle_choose_confirm_way: {e}")
+    return False
+
+
+def desktop_handle_try_another_way(driver, email="", email_password="", flow_type="0"):
+    """
+    Phát hiện và click nút 'Try another way' (Thử cách khác), sau đó chuyển sang chọn Email và lấy OTP.
+    LƯU Ý QUAN TRỌNG: Nếu trang đã ở form nhập OTP Email thì KHÔNG bấm nút này nữa!
+    """
+    try:
+        driver.switch_to.default_content()
+
+        # 1. Nếu ĐÃ ở màn hình nhập mã OTP Email -> xử lý ngay, KHÔNG bấm 'Try another way' ở chân trang!
+        if is_on_email_otp_screen(driver):
+            print(f"[Thread-{flow_type}] 📧 Đang ở màn hình nhập mã OTP Email, không bấm Try another way mà xử lý OTP ngay!")
+            return desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type)
+
+        # 2. Nếu đã ở sẵn màn hình Choose a way to confirm thì gọi luôn
+        if driver.find_elements(By.XPATH, "//input[@type='radio'][@value='EMAIL']") or driver.find_elements(By.XPATH, "//*[@role='radiogroup']//label[contains(., 'Email')]"):
+            return desktop_handle_choose_confirm_way(driver, email=email, email_password=email_password, flow_type=flow_type)
+
+        try_selectors = [
+            "//div[@role='button'][@aria-label='Try another way' or @aria-label='Thử cách khác' or contains(translate(@aria-label, 'TRY ANOTHER WAY', 'try another way'), 'try another') or contains(., 'Try another way') or contains(., 'Thử cách khác')]",
+            "//button[contains(translate(., 'TRY ANOTHER WAY', 'try another way'), 'try another') or contains(., 'Thử cách khác') or contains(., 'try another')]",
+            "//a[contains(translate(., 'TRY ANOTHER WAY', 'try another way'), 'try another') or contains(., 'Thử cách khác') or contains(translate(., 'NEED ANOTHER WAY', 'need another way'), 'need another way') or contains(., 'phương thức khác')]",
+            "//span[contains(text(), 'Try another way') or contains(text(), 'Thử cách khác') or contains(text(), 'Need another way') or contains(text(), 'phương thức khác') or contains(text(), 'phương thức xác thực khác')]"
+        ]
+
+        btn_try = None
+        for sel in try_selectors:
+            found = driver.find_elements(By.XPATH, sel)
+            for b in found:
+                if b.is_displayed():
+                    btn_try = b
+                    break
+            if btn_try:
+                break
+
+        if not btn_try:
+            return False
+
+        print(f"[Thread-{flow_type}] 📱 Phát hiện nút 'Try another way' (Thử cách khác)!")
+        try:
+            driver.execute_script("arguments[0].scrollIntoView({behavior: 'smooth', block: 'center'});", btn_try)
+            time.sleep(0.3)
+        except Exception:
+            pass
+
+        try:
+            btn_try.click()
+        except Exception:
+            driver.execute_script("""
+                var b = arguments[0];
+                ['mousedown', 'mouseup', 'click'].forEach(function(t) {
+                    b.dispatchEvent(new MouseEvent(t, {view: window, bubbles: true, cancelable: true}));
+                });
+            """, btn_try)
+
+        time.sleep(3)
+
+        # Chờ màn hình Choose a way to confirm hoặc form OTP
+        for _ in range(12):
+            if is_on_email_otp_screen(driver):
+                return desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type)
+            if driver.find_elements(By.XPATH, "//input[@type='radio'][@value='EMAIL']") or driver.find_elements(By.XPATH, "//*[@role='radiogroup']//label[contains(., 'Email')]"):
+                return desktop_handle_choose_confirm_way(driver, email=email, email_password=email_password, flow_type=flow_type)
+            time.sleep(1)
+
+        return True
+    except Exception as e:
+        print(f"[Thread-{flow_type}] Lỗi desktop_handle_try_another_way: {e}")
+    return False
+
+
+def get_account_email_info(uid):
+    """Tìm thông tin email, mật khẩu email và 2FA từ accounts.json nếu có."""
+    email, email_password, fa2_secret = "", "", ""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        "accounts.json",
+        os.path.join(os.getcwd(), "accounts.json"),
+        os.path.join(os.path.dirname(os.getcwd()), "accounts.json"),
+        os.path.join(base_dir, "accounts.json"),
+        os.path.join(os.path.dirname(base_dir), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(base_dir)), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "accounts.json"),
+        os.path.join(os.getcwd(), "bin", "Debug", "net9.0-windows", "accounts.json"),
+        os.path.join(os.getcwd(), "bin", "Release", "net9.0-windows", "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "bin", "Debug", "net9.0-windows", "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "bin", "Release", "net9.0-windows", "accounts.json"),
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    acc_data = json.load(f)
+                    accounts = acc_data.get("Accounts", []) if isinstance(acc_data, dict) else (acc_data if isinstance(acc_data, list) else [])
+                    for acc in accounts:
+                        acc_uid = str(acc.get("Uid") or acc.get("uid") or acc.get("UserName") or "").strip()
+                        if acc_uid == str(uid).strip():
+                            email = str(acc.get("Email") or acc.get("email") or "").strip()
+                            email_password = str(acc.get("PassEmail") or acc.get("passEmail") or acc.get("EmailPassword") or "").strip()
+                            fa2_secret = str(acc.get("TwoFA") or acc.get("twoFA") or "").strip()
+                            if email or email_password:
+                                return email, email_password, fa2_secret
+            except Exception:
+                pass
+    return email, email_password, fa2_secret
+
+
+def login_with_credentials(driver, username, password, fa2_secret=None, email="", email_password="", account_line="", flow_type="0"):
 
     def _js_click(el):
         driver.execute_script("""
@@ -19,6 +469,35 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
         """, el)
 
     try:
+        # 0. Trích xuất email, mật khẩu email, 2FA secret từ account_line nếu có
+        if account_line:
+            parts = account_line.split("|")
+            if not password and len(parts) > 1:
+                password = parts[1].strip()
+            for idx, part in enumerate(parts):
+                p = part.strip()
+                if not fa2_secret and idx >= 2 and p.isalnum() and len(p) >= 10 and "@" not in p and "c_user=" not in p and "datr=" not in p:
+                    fa2_secret = p
+                elif not email and "@" in p and "." in p:
+                    email = p
+                    if not email_password and idx + 1 < len(parts):
+                        email_password = parts[idx + 1].strip()
+
+        # Nếu vẫn thiếu email, mật khẩu email hoặc fa2_secret -> tra cứu tự động từ accounts.json
+        if not email or not email_password or not fa2_secret:
+            file_email, file_pass_email, file_fa2 = get_account_email_info(username)
+            if not email and file_email:
+                email = file_email
+            if not email_password and file_pass_email:
+                email_password = file_pass_email
+            if not fa2_secret and file_fa2:
+                fa2_secret = file_fa2
+
+        if email:
+            print(f"[Thread-{flow_type}] [{username}] ℹ️ Thông tin Email: {email} | PassEmail: {'*' * len(email_password) if email_password else 'CHƯA CÓ'}")
+        else:
+            print(f"[Thread-{flow_type}] [{username}] ⚠️ Không tìm thấy Email trong dữ liệu tài khoản!")
+
         # Hàm hỗ trợ tìm nút chuyển/dùng tài khoản khác
         def try_find_switch_btn():
             switch_selectors = [
@@ -150,23 +629,30 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
             except:
                 pass
 
-        # 5. Polling URL — xử lý 2FA, remember_browser, checkpoint_src
-        max_wait = 60
-        poll_interval = 1
+        # 5. Polling URL và UI phản hồi — xử lý Arkose Captcha, Check other device, Email OTP, 2FA, remember_browser, checkpoint
+        max_wait = 90
+        poll_interval = 2.0
         elapsed = 0
         success = False
         two_fa_no_secret_count = 0  # Đếm số lần gặp 2FA mà không có fa2_secret
 
         from utils.helpers import is_checkpoint as check_checkpoint
+        print(f"[Thread-{flow_type}] [{username}] 👉 Đã nhấn đăng nhập. Đang kiểm tra phản hồi...")
+
         while elapsed < max_wait:
             time.sleep(poll_interval)
             elapsed += poll_interval
-            url = driver.current_url.lower()
+            url = (driver.current_url or "").lower()
 
             is_login    = "login"     in url
             is_two_step = "two_step"  in url or "two_factor" in url
 
-            # Kiểm tra xem có thông báo sai thông tin / bị chặn đăng nhập không
+            # 0. Kiểm tra thông báo sai thông tin / bị chặn đăng nhập
+            modal_err = check_is_wrong_credentials_modal(driver)
+            if modal_err:
+                print(f"[Thread-{flow_type}] [{username}] ❌ Lỗi đăng nhập: {modal_err}")
+                return "BLOCKED_LOGIN"
+
             if is_login:
                 try:
                     error_msg_xpaths = [
@@ -179,21 +665,84 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
                     for xp in error_msg_xpaths:
                         error_elements = driver.find_elements(By.XPATH, xp)
                         if error_elements and any(el.is_displayed() for el in error_elements):
-                            print(f"[{username}] ❌ Bị chặn đăng nhập (Sai thông tin đăng nhập).")
+                            print(f"[Thread-{flow_type}] [{username}] ❌ Bị chặn đăng nhập (Sai thông tin đăng nhập).")
                             return "BLOCKED_LOGIN"
                 except Exception:
                     pass
 
-            # checkpoint_src=any → thành công sau 2FA trust device
+            # 1. Arkose FunCaptcha Checkpoint (Ưu tiên giải quyết ngay khi xuất hiện)
+            if is_facebook_security_checkpoint(driver):
+                print(f"[Thread-{flow_type}] [{username}] 🛡️ Phát hiện màn hình bảo mật Arkose FunCaptcha!")
+                solved = solve_facebook_funcaptcha(driver, log_prefix=f"[Thread-{flow_type}]")
+                if solved:
+                    print(f"[Thread-{flow_type}] [{username}] ✅ Đã xử lý xong FunCaptcha! Đang kiểm tra bước kế tiếp...")
+                    time.sleep(3)
+                    for _ in range(10):
+                        time.sleep(1)
+                        if desktop_find_email_otp_input(driver):
+                            if desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type):
+                                time.sleep(3)
+                            break
+                        if desktop_handle_choose_confirm_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                            time.sleep(3)
+                            break
+                        if desktop_handle_try_another_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                            time.sleep(3)
+                            break
+                        cookies = driver.get_cookies()
+                        if any(c.get('name') == 'c_user' for c in cookies):
+                            success = True
+                            break
+
+            # 2. Check your other device hoặc màn hình 'Choose a way to confirm it’s you' (đã bấm nút Try..)
+            is_confirm_way_screen = False
+            try:
+                if driver.find_elements(By.XPATH, "//input[@type='radio'][@value='EMAIL']") or driver.find_elements(By.XPATH, "//*[@role='radiogroup']//label[contains(., 'Email')]"):
+                    is_confirm_way_screen = True
+            except Exception:
+                pass
+
+            # 3. ƯU TIÊN SỐ 1: Nếu đang ở màn hình nhập mã OTP Email -> xử lý ngay lập tức!
+            if is_on_email_otp_screen(driver):
+                print(f"[Thread-{flow_type}] [{username}] 📧 Phát hiện màn hình yêu cầu mã xác minh OTP Email!")
+                if desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type):
+                    time.sleep(3)
+                    cookies = driver.get_cookies()
+                    if any(c.get('name') == 'c_user' for c in cookies):
+                        success = True
+                        print(f"[Thread-{flow_type}] [{username}] ✅ Đăng nhập thành công sau khi nhập mã OTP Email!")
+                        break
+
+            # 4. Nếu ở màn hình 'Choose a way to confirm it’s you' -> chọn Email và bấm Continue
+            elif is_confirm_way_screen:
+                print(f"[Thread-{flow_type}] [{username}] 📋 Phát hiện màn hình 'Choose a way to confirm it’s you'!")
+                if desktop_handle_choose_confirm_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                    time.sleep(3)
+                    cookies = driver.get_cookies()
+                    if any(c.get('name') == 'c_user' for c in cookies):
+                        success = True
+                        print(f"[Thread-{flow_type}] [{username}] ✅ Đăng nhập thành công sau khi xác minh Email OTP!")
+                        break
+
+            # 5. Thử tìm nút 'Try another way' (Thử cách khác) khi KHÔNG phải màn hình OTP
+            elif desktop_handle_try_another_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                time.sleep(3)
+                cookies = driver.get_cookies()
+                if any(c.get('name') == 'c_user' for c in cookies):
+                    success = True
+                    print(f"[Thread-{flow_type}] [{username}] ✅ Đăng nhập thành công sau khi thử cách khác & xử lý OTP!")
+                    break
+
+            # 4. checkpoint_src=any → thành công sau 2FA trust device
             if "checkpoint_src" in url:
                 success = True
-                print(f"[{username}] ✅ Login thành công (sau 2FA trust device).")
+                print(f"[Thread-{flow_type}] [{username}] ✅ Login thành công (sau 2FA trust device).")
                 break
 
-            # Trang remember_browser → click "Tin cậy thiết bị này"
+            # 5. Trang remember_browser → click "Tin cậy thiết bị này"
             if "remember_browser" in url or "two_factor/remember" in url:
-                print(f"[{username}] Trang 'Tin cậy thiết bị' xuất hiện, đang click...")
-                time.sleep(random.uniform(1.5, 3.0))
+                print(f"[Thread-{flow_type}] [{username}] Trang 'Tin cậy thiết bị' xuất hiện, đang click...")
+                time.sleep(random.uniform(1.0, 2.0))
                 tin_cay_btn = None
                 for xp in [
                     "//div[@role='button'][.//span[contains(normalize-space(), 'Tin cậy thiết bị')]]",
@@ -209,22 +758,22 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
 
                 if tin_cay_btn:
                     driver.execute_script("arguments[0].scrollIntoView({behavior:'smooth', block:'center'});", tin_cay_btn)
-                    time.sleep(random.uniform(0.5, 1.2))
+                    time.sleep(random.uniform(0.5, 1.0))
                     ActionChains(driver).move_to_element(tin_cay_btn).perform()
-                    time.sleep(random.uniform(0.3, 0.8))
+                    time.sleep(0.3)
                     _js_click(tin_cay_btn)
-                    print(f"[{username}] Đã click 'Tin cậy thiết bị này'!")
+                    print(f"[Thread-{flow_type}] [{username}] Đã click 'Tin cậy thiết bị này'!")
                 else:
-                    print(f"[{username}] Không tìm thấy nút Tin cậy thiết bị, bỏ qua.")
-                continue  # tiếp tục poll để chờ về trang chủ
+                    print(f"[Thread-{flow_type}] [{username}] Không tìm thấy nút Tin cậy thiết bị, bỏ qua.")
+                continue
 
-            # Trang 2FA → nhập mã TOTP
-            if is_two_step:
+            # 6. Trang 2FA → nhập mã TOTP (Chỉ xử lý nếu KHÔNG phải màn hình Email OTP)
+            if (is_two_step or "two_factor" in url) and not desktop_find_email_otp_input(driver):
                 # Kiểm tra lỗi modal "Invalid request"
                 try:
                     invalid_request = driver.find_elements(By.XPATH, "//div[contains(text(), 'We could not validate your request') or contains(text(), 'Invalid request')]")
                     if invalid_request and any(el.is_displayed() for el in invalid_request):
-                        print(f"[{username}] ❌ Phát hiện lỗi 'Invalid request' ở trang 2FA!")
+                        print(f"[Thread-{flow_type}] [{username}] ❌ Phát hiện lỗi 'Invalid request' ở trang 2FA!")
                         ok_btn = driver.find_elements(By.XPATH, "//div[@role='button'][.//span[normalize-space()='OK']]")
                         if ok_btn and any(el.is_displayed() for el in ok_btn):
                             try:
@@ -242,6 +791,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
                     "//input[@id='recovery_code_entry']",
                     "//input[@type='text' and @autocomplete='one-time-code']",
                     "//input[@type='text'][@autocomplete='off']",
+                    "//input[@type='number' and contains(@placeholder, 'code')]",
                 ]:
                     try:
                         els = driver.find_elements(By.XPATH, xp)
@@ -253,14 +803,14 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
                     except: pass
 
                 if otp_input:
-                    print(f"[{username}] Phát hiện form nhập mã 2FA!")
+                    print(f"[Thread-{flow_type}] [{username}] Phát hiện form nhập mã 2FA TOTP!")
                     if fa2_secret:
                         try:
                             import pyotp
                             clean_secret = fa2_secret.replace(' ', '').replace('-', '').upper()
                             totp = pyotp.TOTP(clean_secret)
                             code = totp.now()
-                            print(f"[{username}] Mã 2FA: {code}")
+                            print(f"[Thread-{flow_type}] [{username}] Mã 2FA: {code}")
 
                             driver.execute_script("arguments[0].scrollIntoView({behavior:'smooth', block:'center'});", otp_input)
                             time.sleep(random.uniform(0.5, 1.2))
@@ -269,13 +819,15 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
                             for ch in code:
                                 otp_input.send_keys(ch)
                                 time.sleep(random.uniform(0.08, 0.18))
-                            print(f"[{username}] Đã nhập mã 2FA.")
+                            print(f"[Thread-{flow_type}] [{username}] Đã nhập mã 2FA.")
 
                             time.sleep(random.uniform(1.0, 2.5))
                             tiep_tuc_btn = None
                             for xp in [
                                 "//div[@role='button'][.//span[normalize-space()='Tiếp tục' or normalize-space()='Continue']][@aria-disabled='false']",
                                 "//div[@role='button'][.//span[normalize-space()='Tiếp tục' or normalize-space()='Continue']]",
+                                "//*[@role='button'][contains(., 'Gửi') or contains(., 'Submit') or contains(., 'Tiếp tục') or contains(., 'Continue')]",
+                                "//button[@type='submit']"
                             ]:
                                 els = driver.find_elements(By.XPATH, xp)
                                 for el in els:
@@ -290,62 +842,103 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
                                 ActionChains(driver).move_to_element(tiep_tuc_btn).perform()
                                 time.sleep(random.uniform(0.3, 0.8))
                                 _js_click(tiep_tuc_btn)
-                                print(f"[{username}] Đã click 'Tiếp tục' sau 2FA!")
+                                print(f"[Thread-{flow_type}] [{username}] Đã click 'Tiếp tục' sau 2FA!")
                             else:
                                 driver.execute_script("document.querySelector('form').submit();")
-                                print(f"[{username}] Fallback: submit form 2FA.")
+                                print(f"[Thread-{flow_type}] [{username}] Fallback: submit form 2FA.")
                         except ImportError:
-                            print(f"[{username}] Thiếu thư viện pyotp! Chạy: pip install pyotp")
+                            print(f"[Thread-{flow_type}] [{username}] Thiếu thư viện pyotp! Chạy: pip install pyotp")
                         except Exception as e2fa:
-                            print(f"[{username}] Lỗi xử lý 2FA (có thể sai định dạng secret): {e2fa}. Vẫn chờ bạn tự xác nhận...")
+                            print(f"[Thread-{flow_type}] [{username}] Lỗi xử lý 2FA (có thể sai định dạng secret): {e2fa}. Vẫn chờ bạn tự xác nhận...")
                     else:
                         two_fa_no_secret_count += 1
                         if two_fa_no_secret_count == 1 or two_fa_no_secret_count % 10 == 0:
-                            print(f"[{username}] Trang 2FA yêu cầu mã nhưng không có fa2_secret. Đang chờ bạn tự xác nhận...")
-                continue  # tiếp tục poll sau khi xử lý 2FA
+                            print(f"[Thread-{flow_type}] [{username}] Trang 2FA yêu cầu mã nhưng không có fa2_secret. Đang kiểm tra tùy chọn 'Try another way'...")
+                        
+                        # Tự động thử bấm 'Try another way' để chuyển sang luồng gửi OTP về Email
+                        if email and email_password:
+                            print(f"[Thread-{flow_type}] [{username}] 👉 Kiểm tra nút 'Try another way' trên trang 2FA để chuyển sang phương thức Email...")
+                            if desktop_handle_try_another_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                                time.sleep(3)
+                                cookies = driver.get_cookies()
+                                if any(c.get('name') == 'c_user' for c in cookies):
+                                    success = True
+                                    print(f"[Thread-{flow_type}] [{username}] ✅ Đăng nhập thành công sau khi chuyển sang Email OTP từ trang 2FA!")
+                                    break
+                continue
 
-            is_checkpoint = check_checkpoint(driver)
-            if is_checkpoint:
-                break  # Checkpoint cứng — không tự giải quyết được
-
+            # 7. Kiểm tra URL dạng auth_platform
             is_auth_platform = "auth_platform" in url
             if is_auth_platform:
+                if desktop_find_email_otp_input(driver) or is_facebook_security_checkpoint(driver):
+                    continue
                 time.sleep(2)
-                url = driver.current_url.lower()
-                if "auth_platform" in url:
+                url = (driver.current_url or "").lower()
+                if "auth_platform" in url and not desktop_find_email_otp_input(driver):
+                    time.sleep(2)
+                    if not desktop_find_email_otp_input(driver):
+                        break
+
+            # 8. Kiểm tra checkpoint cứng
+            if check_checkpoint(driver):
+                if not desktop_find_email_otp_input(driver) and not is_facebook_security_checkpoint(driver):
                     break
 
-            if not is_login and not is_two_step and not is_checkpoint and not is_auth_platform:
-                # Đợi thêm 3s để đảm bảo không tự redirect về 2FA/checkpoint/auth_platform
-                time.sleep(3)
-                elapsed += 3
-                url = driver.current_url.lower()
-                is_login         = "login"         in url
-                is_two_step      = "two_step"      in url or "two_factor" in url
-                is_checkpoint    = check_checkpoint(driver)
-                is_auth_platform = "auth_platform" in url
+            # 9. Kiểm tra phiên đăng nhập thành công (Cookie c_user hoặc chuyển khỏi login)
+            cookies = driver.get_cookies()
+            if any(c.get('name') == 'c_user' for c in cookies) and not desktop_find_email_otp_input(driver):
+                success = True
+                print(f"[Thread-{flow_type}] [{username}] ✅ Login thành công (phát hiện cookie c_user).")
+                break
 
-                if is_checkpoint or is_auth_platform:
-                    break
-
-                if not is_login and not is_two_step and not is_checkpoint and not is_auth_platform:
+            if not is_login and not is_two_step and not check_checkpoint(driver) and not is_auth_platform:
+                time.sleep(2)
+                elapsed += 2
+                url = (driver.current_url or "").lower()
+                cookies = driver.get_cookies()
+                if any(c.get('name') == 'c_user' for c in cookies):
                     success = True
-                    print(f"[{username}] ✅ Login thành công.")
+                    print(f"[Thread-{flow_type}] [{username}] ✅ Login thành công.")
                     break
 
-        # 6. Kiểm tra URL dạng auth_platform sau quá trình chờ
+        # 6. Kiểm tra lại URL dạng auth_platform sau quá trình chờ
         final_check_url = (driver.current_url or "").lower()
-        if "auth_platform" in final_check_url:
-            print(f"[{username}] ⚠️ URL chuyển đến auth_platform ({driver.current_url}). Đăng nhập thất bại.")
-            # =========================================================================
-            # TODO: TÍCH HỢP LOGIC XỬ LÝ AUTH_PLATFORM TẠI ĐÂY
-            # (Ví dụ: xác thực tài khoản, phê duyệt thiết bị, luồng bảo mật mới...)
-            # =========================================================================
-            return False
+        if "auth_platform" in final_check_url and not success:
+            if desktop_handle_choose_confirm_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                time.sleep(3)
+                cookies = driver.get_cookies()
+                if any(c.get('name') == 'c_user' for c in cookies):
+                    success = True
+            elif desktop_handle_try_another_way(driver, email=email, email_password=email_password, flow_type=flow_type):
+                time.sleep(3)
+                cookies = driver.get_cookies()
+                if any(c.get('name') == 'c_user' for c in cookies):
+                    success = True
+            elif desktop_find_email_otp_input(driver):
+                if desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type):
+                    time.sleep(3)
+                    cookies = driver.get_cookies()
+                    if any(c.get('name') == 'c_user' for c in cookies):
+                        success = True
+            if not success:
+                print(f"[Thread-{flow_type}] [{username}] ⚠️ URL chuyển đến auth_platform ({driver.current_url}) nhưng không thể xác minh.")
+                return False
 
         # 7. Sau khi success → check modal "Nhớ mật khẩu" + về trang chủ + đổi ngôn ngữ
         if success:
-            time.sleep(random.uniform(3.0, 5.0))
+            # Tự động cập nhật cookie mới vào accounts.json nếu có cookie c_user
+            try:
+                cookies = driver.get_cookies()
+                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                if 'c_user' in cookie_dict:
+                    new_cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                    from utils.file_utils import update_account_cookie
+                    update_account_cookie(username, new_cookie_str)
+                    print(f"[{username}] Đã cập nhật cookie mới vào accounts.json thành công!")
+            except Exception:
+                pass
+
+            time.sleep(random.uniform(2.0, 4.0))
 
             # Kiểm tra modal "Nhớ mật khẩu" và click OK nếu có
             try:
@@ -381,14 +974,14 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
 
             print(f"[{username}] Chuyển về trang chủ để kiểm tra ngôn ngữ...")
             driver.get("https://www.facebook.com/")
-            time.sleep(random.uniform(10.0, 15.0))
+            time.sleep(random.uniform(8.0, 12.0))
 
             check_and_change_language_to_vi(driver, username)
             time.sleep(random.uniform(2.0, 4.0))
 
             return True
 
-        # Hết 60s hoặc gặp checkpoint → thử soft checkpoint
+        # Hết max_wait hoặc gặp checkpoint → thử soft checkpoint
         if check_checkpoint(driver):
             from utils.helpers import is_soft_checkpoint
             if is_soft_checkpoint(driver):
@@ -405,7 +998,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None):
         return False
 
     except Exception as e:
-        print(f"[{username}] ❌ Login thất bại.")
+        print(f"[{username}] ❌ Login thất bại: {e}")
         return False
 
 def verify_and_relogin(driver, uid, cfg):
@@ -465,17 +1058,25 @@ def verify_and_relogin(driver, uid, cfg):
     password = ""
     fa2 = ""
     cookie_str = ""
+    email = ""
+    email_password = ""
+    account_line = ""
     for line in acc_infos:
         parts = line.split("|")
         if len(parts) > 0 and parts[0] == uid:
-            if len(parts) > 1: password = parts[1]
+            account_line = line
+            if len(parts) > 1: password = parts[1].strip()
             if len(parts) > 2:
-                for p in parts[2:]:
+                for idx, p in enumerate(parts[2:], start=2):
                     p = p.strip()
                     if "c_user=" in p or "sb=" in p or "datr=" in p or ";" in p:
                         cookie_str = p
-                    elif p.isalnum() and len(p) >= 10:
+                    elif not fa2 and p.isalnum() and len(p) >= 10 and "@" not in p:
                         fa2 = p
+                    elif not email and "@" in p and "." in p:
+                        email = p
+                        if not email_password and idx + 1 < len(parts):
+                            email_password = parts[idx + 1].strip()
             break
     
     login_method = 0
@@ -530,16 +1131,16 @@ def verify_and_relogin(driver, uid, cfg):
                 print(f"[{uid}] Login Cookie thất bại.")
                 if login_method == 2:
                     print(f"[{uid}] Chuyển sang Username/Password (Chế độ Tự động)...")
-                    res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
+                    res = login_with_credentials(driver, uid, password, fa2_secret=fa2, email=email, email_password=email_password, account_line=account_line)
         else:
             if login_method == 1:
                 print(f"[{uid}] Đã chọn Login Cookie nhưng không tìm thấy cookie cho tài khoản này.")
             elif login_method == 2:
                 print(f"[{uid}] Không có cookie, chuyển sang Username/Password (Chế độ Tự động)...")
-                res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
+                res = login_with_credentials(driver, uid, password, fa2_secret=fa2, email=email, email_password=email_password, account_line=account_line)
     else:
         print(f"[{uid}] Đăng nhập lại bằng Username/Password...")
-        res = login_with_credentials(driver, uid, password, fa2_secret=fa2)
+        res = login_with_credentials(driver, uid, password, fa2_secret=fa2, email=email, email_password=email_password, account_line=account_line)
 
     if not res or res in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
         print(f"[{uid}] Đăng nhập lại thất bại, bỏ qua task này.")

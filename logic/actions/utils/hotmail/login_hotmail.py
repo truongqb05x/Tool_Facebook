@@ -51,6 +51,11 @@ def get_facebook_otp_from_hotmail(driver, email, password, flow_type="0", max_at
         return None
 
     fb_handle = driver.current_window_handle
+    original_ua = None
+    try:
+        original_ua = driver.execute_script("return navigator.userAgent;")
+    except Exception:
+        pass
     outlook_handle = None
 
     # 1. Tìm xem đã có tab Outlook/Hotmail nào trong trình duyệt chưa
@@ -134,10 +139,13 @@ def get_facebook_otp_from_hotmail(driver, email, password, flow_type="0", max_at
         print(f"[Thread-{flow_type}] ⚠️ Lỗi trong quy trình lấy OTP Hotmail: {e}")
         return None
     finally:
-        # 6. Luôn đảm bảo chuyển lại tab Facebook và khôi phục UA mobile
+        # 6. Luôn đảm bảo chuyển lại tab Facebook và khôi phục UA ban đầu
         try:
             driver.switch_to.window(fb_handle)
-            mobile_ua = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-            driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": mobile_ua})
+            if original_ua:
+                driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": original_ua})
+            else:
+                mobile_ua = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": mobile_ua})
         except Exception:
             pass
