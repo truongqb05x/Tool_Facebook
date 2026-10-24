@@ -509,7 +509,7 @@ def get_account_email_info(uid):
     return email, email_password, fa2_secret
 
 
-def login_with_credentials(driver, username, password, fa2_secret=None, email="", email_password="", account_line="", flow_type="0"):
+def login_with_credentials(driver, username, password, fa2_secret=None, email="", email_password="", account_line="", flow_type="0", allow_new_tab_trick=True):
 
     def _js_click(el):
         driver.execute_script("""
@@ -520,6 +520,17 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
         """, el)
 
     try:
+        # Kiểm tra nhanh nếu trình duyệt đã nhận diện phiên đăng nhập (c_user)
+        try:
+            cookies = driver.get_cookies()
+            if any(c.get('name') == 'c_user' for c in cookies):
+                curr_u = (driver.current_url or "").lower()
+                if "login" not in curr_u and "checkpoint" not in curr_u:
+                    print(f"[Thread-{flow_type}] [{username}] ✅ Đã nhận diện phiên đăng nhập hợp lệ (c_user)!")
+                    return True
+        except Exception:
+            pass
+
         # 0. Trích xuất email, mật khẩu email, 2FA secret từ account_line nếu có
         if account_line:
             parts = account_line.split("|")
@@ -829,6 +840,43 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
                             try:
                                 _js_click(ok_btn[0])
                             except: pass
+
+                        if allow_new_tab_trick:
+                            print(f"[Thread-{flow_type}] [{username}] 💡 [MẸO 2FA] Giữ nguyên tab hiện tại, mở thêm tab mới truy cập facebook.com để đăng nhập lại...")
+                            try:
+                                driver.switch_to.new_window('tab')
+                            except Exception:
+                                driver.execute_script("window.open('about:blank', '_blank');")
+                                driver.switch_to.window(driver.window_handles[-1])
+
+                            time.sleep(1)
+
+                            # Bắt buộc đặt lại Desktop UA cho tab mới vì CDP setUserAgentOverride chỉ có hiệu lực trên từng tab riêng biệt
+                            try:
+                                from utils.driver_utils import DEFAULT_DESKTOP_UA, load_user_agents
+                                desktop_uas = load_user_agents(is_mobile=False)
+                                desktop_ua = desktop_uas[0] if desktop_uas else DEFAULT_DESKTOP_UA
+                                driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": desktop_ua})
+                                print(f"[Thread-{flow_type}] [{username}] 🌐 Đã đặt User-Agent Chrome WWW cho tab mới: {desktop_ua[:50]}...")
+                            except Exception as e_ua_new:
+                                print(f"[Thread-{flow_type}] [{username}] Lỗi đặt UA Desktop cho tab mới: {e_ua_new}")
+
+                            driver.get("https://www.facebook.com/")
+                            time.sleep(3)
+
+                            res_new_tab = login_with_credentials(
+                                driver=driver,
+                                username=username,
+                                password=password,
+                                fa2_secret=fa2_secret,
+                                email=email,
+                                email_password=email_password,
+                                account_line=account_line,
+                                flow_type=flow_type,
+                                allow_new_tab_trick=False
+                            )
+                            return res_new_tab
+
                         return "INVALID_REQUEST"
                 except Exception:
                     pass

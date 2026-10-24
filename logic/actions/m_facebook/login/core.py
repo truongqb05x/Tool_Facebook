@@ -19,7 +19,11 @@ from actions.m_facebook.login.other_device import (
     find_check_other_device_modal,
     handle_check_other_device_flow,
 )
-from actions.m_facebook.login.automated_modal import handle_save_device_flow
+from actions.m_facebook.login.automated_modal import (
+    handle_save_device_flow,
+    is_automated_or_checkpoint_url,
+    is_save_device_url,
+)
 from actions.m_facebook.login.detector import (
     check_is_wrong_credentials_modal,
     check_is_logged_in,
@@ -47,7 +51,136 @@ def load_app_settings():
                     return json.load(f)
             except Exception:
                 pass
-    return {}
+def get_account_credentials_by_uid(uid):
+    """Tìm password, fa2, email, email_password từ accounts.json nếu thiếu."""
+    password, fa2_secret, email, email_password = "", "", "", ""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        "accounts.json",
+        os.path.join(os.getcwd(), "accounts.json"),
+        os.path.join(os.path.dirname(os.getcwd()), "accounts.json"),
+        os.path.join(base_dir, "accounts.json"),
+        os.path.join(os.path.dirname(base_dir), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(base_dir)), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "accounts.json"),
+        os.path.join(os.getcwd(), "bin", "Debug", "net9.0-windows", "accounts.json"),
+        os.path.join(os.getcwd(), "bin", "Release", "net9.0-windows", "accounts.json"),
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    acc_data = json.load(f)
+                    accounts = acc_data.get("Accounts", []) if isinstance(acc_data, dict) else (acc_data if isinstance(acc_data, list) else [])
+                    for acc in accounts:
+                        acc_uid = str(acc.get("Uid") or acc.get("uid") or acc.get("UserName") or "").strip()
+                        if acc_uid == str(uid).strip():
+                            password = str(acc.get("Password") or acc.get("password") or acc.get("Pass") or "").strip()
+                            fa2_secret = str(acc.get("TwoFA") or acc.get("twoFA") or "").strip()
+                            email = str(acc.get("Email") or acc.get("email") or "").strip()
+                            email_password = str(acc.get("PassEmail") or acc.get("passEmail") or acc.get("EmailPassword") or "").strip()
+                            return password, fa2_secret, email, email_password
+            except Exception:
+                pass
+    return password, fa2_secret, email, email_password
+
+
+def relogin_via_desktop_www(driver, uid, password="", fa2_secret="", email="", email_password="", account_line="", flow_type="0", task_config=None, return_url="https://m.facebook.com/") -> bool:
+    """
+    Quy trình đăng nhập lại qua Facebook Desktop (WWW) và khôi phục về Mobile:
+    1. Lưu lại User-Agent Mobile ban đầu.
+    2. Đổi User-Agent sang Chrome Desktop (WWW).
+    3. Điều hướng tới https://www.facebook.com/ và gọi login_with_credentials từ actions.utils.login.
+    4. Nếu login www thành công:
+       - Cập nhật cookie mới vào accounts.json nếu bật getCookieOnLogin.
+       - Khôi phục lại User-Agent Mobile.
+       - Điều hướng về return_url (m.facebook.com hoặc trang nhóm m.facebook).
+       - Trả về True.
+    5. Nếu thất bại -> Trả về False.
+    """
+    # Nếu thiếu password hoặc fa2_secret, tra cứu tự động từ accounts.json
+    if not password or not fa2_secret:
+        f_pass, f_fa2, f_email, f_email_pass = get_account_credentials_by_uid(uid)
+        if not password and f_pass:
+            password = f_pass
+        if not fa2_secret and f_fa2:
+            fa2_secret = f_fa2
+        if not email and f_email:
+            email = f_email
+        if not email_password and f_email_pass:
+            email_password = f_email_pass
+
+    # 1. Lưu lại User-Agent Mobile ban đầu
+    original_ua = None
+    try:
+        original_ua = driver.execute_script("return navigator.userAgent;")
+    except Exception:
+        pass
+
+    try:
+        from utils.driver_utils import DEFAULT_DESKTOP_UA, load_user_agents
+        from actions.utils.login import login_with_credentials, is_get_cookie_on_login_enabled
+
+        desktop_uas = load_user_agents(is_mobile=False)
+        desktop_ua = desktop_uas[0] if desktop_uas else DEFAULT_DESKTOP_UA
+        try:
+            driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": desktop_ua})
+            print(f"[Thread-{flow_type}] [{uid}] 🌐 Đã đặt User-Agent Chrome WWW: {desktop_ua[:50]}...")
+        except Exception as e_ua:
+            print(f"[Thread-{flow_type}] [{uid}] Lỗi đặt User-Agent Desktop: {e_ua}")
+
+        driver.get("https://www.facebook.com/")
+        time.sleep(3)
+
+        login_res = login_with_credentials(
+            driver=driver,
+            username=uid,
+            password=password,
+            fa2_secret=fa2_secret,
+            email=email,
+            email_password=email_password,
+            account_line=account_line,
+            flow_type=flow_type
+        )
+
+        if login_res and login_res not in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
+            print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập www.facebook.com thành công!")
+            try:
+                if is_get_cookie_on_login_enabled(task_config):
+                    cookies = driver.get_cookies()
+                    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                    if 'c_user' in cookie_dict:
+                        from utils.file_utils import update_account_cookie
+                        new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                        update_account_cookie(uid, new_c_str)
+                        print(f"[Thread-{flow_type}] [{uid}] Đã cập nhật cookie mới sau khi login www!")
+            except Exception:
+                pass
+
+            # Khôi phục lại User-Agent Mobile
+            try:
+                target_mobile_ua = original_ua
+                if not target_mobile_ua or "Mobile" not in target_mobile_ua:
+                    m_uas = load_user_agents(is_mobile=True)
+                    target_mobile_ua = m_uas[0] if m_uas else "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+                driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": target_mobile_ua})
+                print(f"[Thread-{flow_type}] [{uid}] 📱 Đã khôi phục lại User-Agent Mobile...")
+            except Exception as e_mua:
+                print(f"[Thread-{flow_type}] [{uid}] Lỗi khôi phục Mobile UA: {e_mua}")
+
+            target_url = return_url or "https://m.facebook.com/"
+            print(f"[Thread-{flow_type}] [{uid}] 🌐 Đang quay lại URL m.facebook: {target_url}")
+            driver.get(target_url)
+            time.sleep(3)
+
+            return True
+        else:
+            print(f"[Thread-{flow_type}] [{uid}] ❌ Đăng nhập www.facebook.com thất bại (Kết quả: {login_res})!")
+            return False
+    except Exception as e_desktop_login:
+        print(f"[Thread-{flow_type}] [{uid}] ❌ Lỗi khi chuyển sang login www: {e_desktop_login}")
+        return False
 
 
 def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_secret="", email="", email_password="", account_line="", flow_type="0", login_method=None, task_config=None):
@@ -93,8 +226,6 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
     if login_method == 0:
         cookie_str = ""
 
-    driver.get("https://m.facebook.com/")
-    
     # Tách cookie thành danh sách dict nếu có
     actual_cookies = []
     if cookie_str and login_method != 0:
@@ -113,41 +244,44 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                     "path": "/"
                 })
 
-    # Đợi trang nạp và kiểm tra xem profile trình duyệt đã đăng nhập sẵn chưa
+    # 1. Lưu lại User-Agent Mobile ban đầu
+    original_ua = None
+    try:
+        original_ua = driver.execute_script("return navigator.userAgent;")
+    except Exception:
+        pass
+
+    # 2. Đổi User-Agent sang Chrome Desktop WWW để thực hiện toàn bộ quy trình login
+    from utils.driver_utils import DEFAULT_DESKTOP_UA, load_user_agents
+    from actions.utils.login import is_get_cookie_on_login_enabled, login_with_credentials
+
+    desktop_uas = load_user_agents(is_mobile=False)
+    desktop_ua = desktop_uas[0] if desktop_uas else DEFAULT_DESKTOP_UA
+    try:
+        driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": desktop_ua})
+        print(f"[Thread-{flow_type}] [{uid}] 🌐 Đã đặt User-Agent Chrome WWW để đăng nhập/kiểm tra phiên...")
+    except Exception as e_ua:
+        print(f"[Thread-{flow_type}] [{uid}] Lỗi đặt User-Agent Desktop: {e_ua}")
+
+    # 3. Điều hướng tới Facebook Desktop (www.facebook.com)
+    driver.get("https://www.facebook.com/")
+    time.sleep(3)
+
+    # Kiểm tra xem profile trình duyệt đã đăng nhập sẵn trên www chưa
     logged_in = False
-    start_check = time.time()
-    while time.time() - start_check < 12:
-        time.sleep(1.5)
-        # 1. Luôn xử lý modal cảnh báo hoặc save-device trước
-        if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
-            time.sleep(1.5)
-        # 2. Kiểm tra xem đã thực sự vào được trang feed chưa (nếu còn modal cảnh báo thì check_is_logged_in sẽ trả False)
-        if check_is_logged_in(driver, uid):
-            logged_in = True
-            break
-        # 3. Chỉ break nếu không còn modal cảnh báo và form login thực sự hiển thị
-        from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal
-        has_modal = find_suspect_automated_behavior_modal(driver) or ("suspect automated behavior" in (driver.page_source or "").lower())
-        if not has_modal:
-            try:
-                login_candidates = driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")
-                if any(el.is_displayed() for el in login_candidates):
-                    break
-            except Exception:
-                pass
+    curr_u = (driver.current_url or "").lower()
+    cookies = driver.get_cookies()
+    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+    if 'c_user' in cookie_dict and "login" not in curr_u and "checkpoint" not in curr_u:
+        print(f"[Thread-{flow_type}] [{uid}] ℹ️ Đã có sẵn phiên đăng nhập trên Facebook Desktop (c_user={cookie_dict['c_user']}).")
+        logged_in = True
 
-    # Nếu đã có sẵn phiên đăng nhập từ trước, quét xử lý dứt điểm modal cảnh báo nếu còn
-    if logged_in:
-        print(f"[Thread-{flow_type}] [{uid}] ℹ️ Đã có sẵn phiên đăng nhập từ trước. Đang kiểm tra dọn modal cảnh báo (nếu có)...")
-        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
-        time.sleep(1)
-
-    # Nếu chưa có sẵn trạng thái login thì tiến hành các bước login
+    # 4. Nếu chưa có sẵn phiên đăng nhập -> Thực hiện đăng nhập trên WWW
     if not logged_in:
-                
-        # 1. Thử đăng nhập bằng Cookie nếu chọn Cookie (1) hoặc Tự động (2)
+        # 4.1. Thử đăng nhập bằng Cookie nếu chọn Cookie (1) hoặc Tự động (2)
         if login_method in (1, 2):
             if actual_cookies:
+                print(f"[Thread-{flow_type}] [{uid}] 🍪 Đang nạp Cookie vào www.facebook.com...")
                 expiry_time = int(time.time()) + (365 * 24 * 3600)
                 for c in actual_cookies:
                     try:
@@ -157,248 +291,62 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
                         pass
                 driver.refresh()
                 time.sleep(3)
-                handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
-                logged_in = check_is_logged_in(driver, uid)
-
-                if logged_in:
-                    print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập bằng Cookie thành công!")
+                curr_u = (driver.current_url or "").lower()
+                cookies = driver.get_cookies()
+                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                if 'c_user' in cookie_dict and "login" not in curr_u and "checkpoint" not in curr_u:
+                    logged_in = True
+                    print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập bằng Cookie trên www.facebook.com thành công!")
                 else:
-                    print(f"[Thread-{flow_type}] [{uid}] ⚠️ Đăng nhập bằng Cookie thất bại.")
+                    print(f"[Thread-{flow_type}] [{uid}] ⚠️ Đăng nhập bằng Cookie trên www thất bại.")
                     if login_method == 1:
                         print(f"[Thread-{flow_type}] [{uid}] ❌ Đã chọn phương thức 'Cookie' nhưng Cookie không hợp lệ hoặc hết hạn.")
                         return False
                     else:
-                        print(f"[Thread-{flow_type}] [{uid}] Chuyển sang Username/Password (Chế độ Tự động)...")
+                        print(f"[Thread-{flow_type}] [{uid}] Chuyển sang Username/Password trên www (Chế độ Tự động)...")
             else:
                 if login_method == 1:
                     print(f"[Thread-{flow_type}] [{uid}] ❌ Đã chọn phương thức 'Cookie' nhưng không tìm thấy cookie cho tài khoản này.")
                     return False
                 else:
-                    print(f"[Thread-{flow_type}] [{uid}] ⚠️ Không tìm thấy cookie, chuyển sang Username/Password (Chế độ Tự động)...")
+                    print(f"[Thread-{flow_type}] [{uid}] ⚠️ Không tìm thấy cookie, chuyển sang Username/Password trên www...")
 
-        # 2. Đăng nhập bằng Username/Password (cho login_method == 0 hoặc fallback của login_method == 2)
+        # 4.2. Đăng nhập bằng Username/Password qua actions/utils/login.py trên WWW
         if not logged_in:
-            # Kiểm tra và đóng modal cảnh báo trước khi tìm form login
-            handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
-            if check_is_logged_in(driver, uid):
+            print(f"[Thread-{flow_type}] [{uid}] 🌐 Đang đăng nhập Username/Password trên www.facebook.com...")
+            if not password or not fa2_secret:
+                f_pass, f_fa2, f_email, f_email_pass = get_account_credentials_by_uid(uid)
+                if not password and f_pass:
+                    password = f_pass
+                if not fa2_secret and f_fa2:
+                    fa2_secret = f_fa2
+                if not email and f_email:
+                    email = f_email
+                if not email_password and f_email_pass:
+                    email_password = f_email_pass
+
+            login_res = login_with_credentials(
+                driver=driver,
+                username=uid,
+                password=password,
+                fa2_secret=fa2_secret,
+                email=email,
+                email_password=email_password,
+                account_line=account_line,
+                flow_type=flow_type
+            )
+            if login_res and login_res not in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
+                print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập Username/Password trên www.facebook.com thành công!")
                 logged_in = True
+            else:
+                print(f"[Thread-{flow_type}] [{uid}] ❌ Đăng nhập Username/Password qua www thất bại (Kết quả: {login_res})!")
+                return False
 
-            # Đảm bảo có ô nhập email/uid hoặc Avatar One-Tap nếu chưa login
-            if not logged_in:
-                email_inputs = [inp for inp in (driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")) if inp.is_displayed()]
-                pass_el = find_password_input(driver)
-                avatar_el = find_saved_avatar(driver)
-                continue_btn = find_continue_button(driver)
-
-                # Nếu chưa thấy ô nhập email, ô pass hay avatar, thử điều hướng /login/ 1 lần
-                if not email_inputs and not pass_el and not avatar_el and not continue_btn:
-                    from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal
-                    if not find_suspect_automated_behavior_modal(driver):
-                        driver.get("https://m.facebook.com/login/")
-                        time.sleep(3)
-                    email_inputs = [inp for inp in (driver.find_elements(By.ID, "m_login_email") or driver.find_elements(By.NAME, "email")) if inp.is_displayed()]
-                    pass_el = find_password_input(driver)
-                    avatar_el = find_saved_avatar(driver)
-                    continue_btn = find_continue_button(driver)
-
-                # TRƯỜNG HỢP 1: Màn hình One-Tap (có Avatar hoặc nút Tiếp tục nhưng không có ô UID)
-                if not email_inputs and (avatar_el or continue_btn or pass_el):
-                    print(f"[Thread-{flow_type}] [{uid}] 👤 Phát hiện màn hình tài khoản đã lưu (One-Tap Login)!")
-                    if not pass_el:
-                        click_target = avatar_el or continue_btn
-                        print(f"[Thread-{flow_type}] [{uid}] 👉 Bấm vào ảnh đại diện (Avatar) / nút Tiếp tục để mở ô nhập mật khẩu...")
-                        click_bloks_button(driver, click_target, name="Avatar / One-Tap")
-                        time.sleep(2)
-
-                        # Kiểm tra xem tài khoản có tự động đăng nhập vào luôn không
-                        if check_is_logged_in(driver, uid):
-                            print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập thành công ngay sau khi nhấn Avatar!")
-                            logged_in = True
-
-                        if not logged_in:
-                            pass_el = find_password_input(driver)
-                            if not pass_el and continue_btn and click_target != continue_btn:
-                                print(f"[Thread-{flow_type}] [{uid}] 👉 Thử bấm tiếp nút 'Tiếp tục'...")
-                                click_bloks_button(driver, continue_btn, name="Continue Button")
-                                time.sleep(2)
-                                pass_el = find_password_input(driver)
-
-                # TRƯỜNG HỢP 2: Form chuẩn có ô nhập UID/Email
-                elif email_inputs:
-                    email_el = email_inputs[0]
-                    try:
-                        email_el.clear()
-                    except Exception:
-                        pass
-                    time.sleep(0.3)
-                    type_human_like(driver, uid, element=email_el)
-                    time.sleep(0.8)
-                    pass_el = find_password_input(driver)
-
-                # Nếu vẫn không tìm thấy form hoặc avatar để login
-                if not logged_in and not pass_el and not email_inputs and not avatar_el:
-                    print(f"[Thread-{flow_type}] [{uid}] ❌ Không tìm thấy form đăng nhập hoặc Avatar trên m.facebook!")
-                    return False
-
-                # Tiến hành nhập mật khẩu nếu chưa đăng nhập
-                if not logged_in:
-                    if not pass_el:
-                        pass_el = find_password_input(driver)
-
-                    if not pass_el:
-                        print(f"[Thread-{flow_type}] [{uid}] ❌ Không tìm thấy ô nhập mật khẩu!")
-                        return False
-
-                    try:
-                        pass_el.clear()
-                    except Exception:
-                        pass
-                    time.sleep(0.3)
-                    type_human_like(driver, password, element=pass_el)
-                    time.sleep(0.8)
-
-                    # Click nút Log in bằng click_bloks_button
-                    login_buttons = (
-                        driver.find_elements(By.XPATH, "//*[@role='button'][@aria-label='Log in' or @aria-label='Đăng nhập']")
-                        or driver.find_elements(By.XPATH, "//*[@role='button'][.//*[text()='Log in' or text()='Đăng nhập']]")
-                        or driver.find_elements(By.NAME, "login")
-                        or driver.find_elements(By.XPATH, "//button[@type='submit']")
-                    )
-
-                    if login_buttons:
-                        click_bloks_button(driver, login_buttons[0], name="Log In")
-                    else:
-                        pass_el.send_keys(Keys.ENTER)
-
-                    print(f"[Thread-{flow_type}] [{uid}] 👉 Đã nhấn đăng nhập. Đang kiểm tra phản hồi...")
-
-                # VÒNG LẶP KIỂM TRA PHẢN HỒI (Checkpoint Arkose Captcha, Email OTP, Other Device, 2FA, Sai thông tin)
-                for loop_idx in range(15):
-                    time.sleep(1.5)
-
-                    # 0. Kiểm tra sai thông tin đăng nhập
-                    modal_err = check_is_wrong_credentials_modal(driver)
-                    if modal_err:
-                        print(f"[Thread-{flow_type}] [{uid}] ❌ Lỗi đăng nhập: {modal_err}")
-                        return False
-
-                    # 1. Arkose FunCaptcha Checkpoint (Ưu tiên giải quyết ngay khi xuất hiện)
-                    if is_facebook_security_checkpoint(driver):
-                        print(f"[Thread-{flow_type}] [{uid}] 🛡️ Phát hiện màn hình bảo mật Arkose FunCaptcha!")
-                        solved = solve_facebook_funcaptcha(driver, log_prefix=f"[Thread-{flow_type}]")
-                        if solved:
-                            print(f"[Thread-{flow_type}] [{uid}] ✅ Đã xử lý xong FunCaptcha! Đang kiểm tra bước kế tiếp...")
-                            time.sleep(3)
-                            # Kiểm tra xem có chuyển tiếp sang Email OTP, Check other device, hay 2FA không (ƯU TIÊN TRƯỚC DISMISS)
-                            for _ in range(10):
-                                time.sleep(1)
-                                if find_email_otp_modal_elements(driver):
-                                    if handle_email_otp_flow(driver, email, email_password, flow_type=flow_type):
-                                        time.sleep(2)
-                                        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
-                                        logged_in = check_is_logged_in(driver, uid)
-                                    break
-                                if find_check_other_device_modal(driver):
-                                    if handle_check_other_device_flow(driver, email=email, email_password=email_password, flow_type=flow_type):
-                                        time.sleep(2)
-                                        handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
-                                        logged_in = check_is_logged_in(driver, uid)
-                                    break
-                                # Sau khi chắc chắn không có màn hình OTP / thiết bị khác, mới xử lý Dismiss / Save device
-                                if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
-                                    time.sleep(1)
-                                if check_is_logged_in(driver, uid):
-                                    logged_in = True
-                                    break
-                        break
-
-                    # 2. Check your other device
-                    if find_check_other_device_modal(driver):
-                        if handle_check_other_device_flow(driver, email=email, email_password=email_password, flow_type=flow_type):
-                            time.sleep(3)
-                            logged_in = check_is_logged_in(driver, uid)
-                        break
-
-                    # 3. Email OTP Screen
-                    if find_email_otp_modal_elements(driver):
-                        if handle_email_otp_flow(driver, email, email_password, flow_type=flow_type):
-                            time.sleep(3)
-                            logged_in = check_is_logged_in(driver, uid)
-                        break
-
-                    # 4. 2FA Authenticator Screen (TOTP)
-                    otp_inputs = driver.find_elements(
-                        By.XPATH,
-                        "//input[@name='approvals_code'] | //input[@id='approvals_code'] | "
-                        "//input[@type='number' and contains(@placeholder, 'code')] | "
-                        "//input[contains(@placeholder, 'mã') or contains(@placeholder, 'code')]"
-                    )
-                    if otp_inputs and fa2_secret:
-                        try:
-                            import pyotp
-                            clean_secret = fa2_secret.replace(' ', '').replace('-', '').upper()
-                            totp = pyotp.TOTP(clean_secret)
-                            otp_code = totp.now()
-                            print(f"[Thread-{flow_type}] [{uid}] 🔐 Phát hiện 2FA, nhập mã: {otp_code}")
-                            otp_el = otp_inputs[0]
-                            try:
-                                otp_el.clear()
-                            except Exception:
-                                pass
-                            otp_el.send_keys(otp_code)
-                            time.sleep(1)
-
-                            submit_otp = (
-                                driver.find_elements(By.XPATH, "//*[@role='button'][contains(., 'Gửi') or contains(., 'Submit') or contains(., 'Tiếp tục') or contains(., 'Continue')]")
-                                or driver.find_elements(By.XPATH, "//button[@type='submit']")
-                            )
-                            if submit_otp:
-                                click_bloks_button(driver, submit_otp[0], name="Submit 2FA")
-                            else:
-                                otp_el.send_keys(Keys.ENTER)
-                            time.sleep(3)
-                        except Exception as e_2fa:
-                            print(f"[Thread-{flow_type}] [{uid}] Lỗi xử lý 2FA: {e_2fa}")
-                        break
-
-                    # 5. Màn hình save-device / Dismiss cảnh báo hành vi
-                    if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
-                        time.sleep(1.5)
-                        if check_is_logged_in(driver, uid):
-                            logged_in = True
-                            break
-
-                    # 6. Kiểm tra xem đã thực sự vào được Bảng tin / Trang chủ hay chưa
-                    if check_is_logged_in(driver, uid):
-                        logged_in = True
-                        break
-
-                # Chờ xác nhận đăng nhập hoàn tất (tối đa 20s)
-                start_login_wait = time.time()
-                while time.time() - start_login_wait < 20:
-                    time.sleep(1.5)
-                    if handle_save_device_flow(driver, uid=uid, flow_type=flow_type):
-                        time.sleep(1)
-                    if check_is_logged_in(driver, uid):
-                        logged_in = True
-                        break
-
-                if logged_in:
-                    print(f"[Thread-{flow_type}] [{uid}] ✅ Đăng nhập thành công!")
-                else:
-                    print(f"[Thread-{flow_type}] [{uid}] ⚠️ Không thể hoàn tất đăng nhập (hoặc vẫn đang ở bước xác minh).")
-
-    # KHI ĐÃ ĐĂNG NHẬP THÀNH CÔNG (cả 3 trường hợp: có sẵn, cookie, hoặc nhập pass)
+    # 5. KHI ĐÃ ĐĂNG NHẬP THÀNH CÔNG TRÊN WWW
     if logged_in:
-        # 1. Cập nhật cookie nếu có bật setting
+        # Cập nhật cookie nếu có bật setting
         try:
-            get_cookie = False
-            if task_config:
-                get_cookie = task_config.get("getCookieOnLogin", task_config.get("GetCookieOnLogin", False))
-            if not get_cookie:
-                get_cookie = settings.get("getCookieOnLogin", settings.get("GetCookieOnLogin", False))
-
-            if get_cookie:
+            if is_get_cookie_on_login_enabled(task_config):
                 cookies = driver.get_cookies()
                 cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
                 if 'c_user' in cookie_dict:
@@ -409,27 +357,64 @@ def ensure_m_facebook_logged_in(driver, uid, password="", cookie_str="", fa2_sec
         except Exception as e:
             print(f"[Thread-{flow_type}] [{uid}] Lỗi khi lưu cookie: {e}")
 
-        # 2. Ưu tiên kiểm tra và xử lý modal cảnh báo / checkpoint Dismiss trước khi đổi ngôn ngữ
+        # Khôi phục lại User-Agent Mobile
         try:
-            print(f"[Thread-{flow_type}] [{uid}] 🛡️ [ƯU TIÊN] Kiểm tra và xử lý nút Dismiss / checkpoint trước khi đổi ngôn ngữ...")
-            handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
-            time.sleep(1)
+            target_mobile_ua = original_ua
+            if not target_mobile_ua or "Mobile" not in target_mobile_ua:
+                m_uas = load_user_agents(is_mobile=True)
+                target_mobile_ua = m_uas[0] if m_uas else "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+            driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": target_mobile_ua})
+            print(f"[Thread-{flow_type}] [{uid}] 📱 Đã khôi phục lại User-Agent Mobile...")
+        except Exception as e_mua:
+            print(f"[Thread-{flow_type}] [{uid}] Lỗi khôi phục Mobile UA: {e_mua}")
+
+        # Điều hướng sang m.facebook.com
+        print(f"[Thread-{flow_type}] [{uid}] 🌐 Đang chuyển sang m.facebook.com...")
+        driver.get("https://m.facebook.com/")
+        time.sleep(3)
+
+        # Ưu tiên kiểm tra và xử lý modal cảnh báo / checkpoint Dismiss trước khi đổi ngôn ngữ (nếu URL thỏa mãn)
+        try:
+            curr_u = (driver.current_url or "").lower()
+            if is_automated_or_checkpoint_url(curr_u) or is_save_device_url(curr_u):
+                print(f"[Thread-{flow_type}] [{uid}] 🛡️ [ƯU TIÊN] Phát hiện URL cảnh báo ({curr_u}) trước khi đổi ngôn ngữ. Đang xử lý Dismiss / checkpoint...")
+                handle_save_device_flow(driver, uid=uid, flow_type=flow_type)
+                time.sleep(1)
         except Exception as e_dis:
             print(f"[Thread-{flow_type}] [{uid}] Lỗi khi kiểm tra modal dismiss: {e_dis}")
 
-        # 3. Đổi ngôn ngữ sang Tiếng Việt
+        # Đổi ngôn ngữ sang Tiếng Việt
         try:
             change_language_to_vietnamese(driver, flow_type=flow_type, uid=uid)
         except Exception as e_lang:
             print(f"[Thread-{flow_type}] [{uid}] Lỗi khi đổi ngôn ngữ: {e_lang}")
 
-        # Kiểm tra sau bước đổi ngôn ngữ: nếu truy cập URL mà phát hiện form nhập UID/Password -> Trả về đăng nhập lỗi (False)
-        if check_has_login_form(driver):
-            print(f"[Thread-{flow_type}] [{uid}] ❌ Phát hiện form nhập UID/Password ở bước đổi ngôn ngữ -> Đăng nhập lỗi!")
-            return False
+        # Kiểm tra sau bước đổi ngôn ngữ: nếu phát hiện form nhập UID/Password hoặc mất phiên -> Chuyển sang actions/utils/login.py (Desktop UA Chrome WWW)
+        if check_has_login_form(driver) or not check_is_logged_in(driver, uid):
+            if check_has_login_form(driver):
+                print(f"[Thread-{flow_type}] [{uid}] ⚠️ Phát hiện form nhập UID/Password ở bước đổi ngôn ngữ. Đang chuyển sang login Facebook Desktop (www)...")
+            else:
+                print(f"[Thread-{flow_type}] [{uid}] ⚠️ Phiên đăng nhập không còn tồn tại sau bước đổi ngôn ngữ. Đang chuyển sang login Facebook Desktop (www)...")
 
-        if not check_is_logged_in(driver, uid):
-            print(f"[Thread-{flow_type}] [{uid}] ❌ Phiên đăng nhập không còn tồn tại sau bước đổi ngôn ngữ -> Đăng nhập lỗi!")
+            relogin_ok = relogin_via_desktop_www(
+                driver=driver,
+                uid=uid,
+                password=password,
+                fa2_secret=fa2_secret,
+                email=email,
+                email_password=email_password,
+                account_line=account_line,
+                flow_type=flow_type,
+                task_config=task_config,
+                return_url="https://m.facebook.com/"
+            )
+            if relogin_ok:
+                try:
+                    change_language_to_vietnamese(driver, flow_type=flow_type, uid=uid)
+                except Exception as e_lang_retry:
+                    print(f"[Thread-{flow_type}] [{uid}] Lỗi đổi ngôn ngữ sau khi quay lại m.facebook: {e_lang_retry}")
+                return True
             return False
 
         return True

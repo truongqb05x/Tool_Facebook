@@ -11,7 +11,7 @@ namespace FPlusClone.Views
     public partial class LoginUserPassWindow : Window
     {
         public int Threads { get; private set; } = 3;
-        public string RunMode { get; private set; } = "m";
+        public string RunMode { get; private set; } = "www";
         public bool IsResetDcom { get; private set; } = false;
         public int ResetDcomAfter { get; private set; } = 2;
 
@@ -19,7 +19,6 @@ namespace FPlusClone.Views
         {
             InitializeComponent();
 
-            RadioModeM.Checked += (s, e) => UpdateModeStyle();
             RadioModeWww.Checked += (s, e) => UpdateModeStyle();
             UpdateModeStyle();
 
@@ -68,20 +67,7 @@ namespace FPlusClone.Views
                     {
                         TxtThreads.Text = t.ToString();
                     }
-                    if (root.TryGetProperty("RunMode", out var mProp))
-                    {
-                        string mode = mProp.GetString();
-                        if (mode == "www")
-                        {
-                            RadioModeWww.IsChecked = true;
-                            RadioModeM.IsChecked = false;
-                        }
-                        else
-                        {
-                            RadioModeM.IsChecked = true;
-                            RadioModeWww.IsChecked = false;
-                        }
-                    }
+                    RadioModeWww.IsChecked = true;
                     if (root.TryGetProperty("IsResetDcom", out var rProp))
                     {
                         ChkResetDcom.IsChecked = rProp.GetBoolean();
@@ -103,7 +89,7 @@ namespace FPlusClone.Views
                 var cfg = new
                 {
                     Threads = Threads,
-                    RunMode = RunMode,
+                    RunMode = "www",
                     IsResetDcom = IsResetDcom,
                     ResetDcomAfter = ResetDcomAfter
                 };
@@ -114,20 +100,11 @@ namespace FPlusClone.Views
 
         private void UpdateModeStyle()
         {
-            bool isM = RadioModeM?.IsChecked == true;
-            if (BorderModeM != null && BorderModeWww != null)
+            if (BorderModeWww != null)
             {
-                BorderModeM.BorderBrush = isM ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1877F2")) : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0"));
-                BorderModeM.BorderThickness = isM ? new Thickness(1.5) : new Thickness(1);
-
-                BorderModeWww.BorderBrush = !isM ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1877F2")) : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0"));
-                BorderModeWww.BorderThickness = !isM ? new Thickness(1.5) : new Thickness(1);
+                BorderModeWww.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1877F2"));
+                BorderModeWww.BorderThickness = new Thickness(1.5);
             }
-        }
-
-        private void SelectModeM_Click(object sender, MouseButtonEventArgs e)
-        {
-            RadioModeM.IsChecked = true;
         }
 
         private void SelectModeWww_Click(object sender, MouseButtonEventArgs e)
@@ -167,7 +144,7 @@ namespace FPlusClone.Views
             }
 
             Threads = threads;
-            RunMode = RadioModeWww.IsChecked == true ? "www" : "m";
+            RunMode = "www";
 
             SaveConfig();
 

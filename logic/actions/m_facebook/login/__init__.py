@@ -25,6 +25,8 @@ from actions.m_facebook.login.other_device import (
 from actions.m_facebook.login.automated_modal import (
     find_suspect_automated_behavior_modal,
     handle_save_device_flow,
+    is_automated_or_checkpoint_url,
+    is_save_device_url,
 )
 from actions.m_facebook.login.detector import (
     check_is_wrong_credentials_modal,
@@ -33,6 +35,7 @@ from actions.m_facebook.login.detector import (
 )
 from actions.m_facebook.login.core import (
     ensure_m_facebook_logged_in,
+    relogin_via_desktop_www,
 )
 
 __all__ = [
@@ -45,8 +48,11 @@ __all__ = [
     "handle_check_other_device_flow",
     "find_suspect_automated_behavior_modal",
     "handle_save_device_flow",
+    "is_automated_or_checkpoint_url",
+    "is_save_device_url",
     "check_is_wrong_credentials_modal",
     "check_is_logged_in",
     "check_has_login_form",
     "ensure_m_facebook_logged_in",
+    "relogin_via_desktop_www",
 ]

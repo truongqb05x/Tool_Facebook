@@ -429,13 +429,15 @@ def run_single_account_post(cookie_line, slot_index, task_config, cycle_count=1)
             fa2_secret = p
 
     proxy_field = ""
-    if len(parts) >= 5:
+    if len(parts) >= 8:
+        proxy_field = parts[7].strip()
+    elif len(parts) >= 5:
         p_last = parts[-1].strip()
-        if ":" in p_last or (p_last.isalnum() and len(p_last) > 10 and "c_user=" not in p_last):
+        if ":" in p_last or (p_last.isalnum() and len(p_last) > 10 and "c_user=" not in p_last and "@" not in p_last):
             proxy_field = p_last
     elif len(parts) >= 4:
         p_last = parts[-1].strip()
-        if ":" in p_last and "c_user=" not in p_last:
+        if ":" in p_last and "c_user=" not in p_last and "@" not in p_last:
             proxy_field = p_last
 
     proxy_config, proxy_str = resolve_task_proxy(uid, proxy_field, task_config, cycle_count)

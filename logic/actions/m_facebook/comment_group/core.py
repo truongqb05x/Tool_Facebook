@@ -35,6 +35,13 @@ def process_group_cycle_m(driver, uid, group_id, is_edit_comment="yes", task_con
             #Bị redirect về trang login/checkpoint
             return "LOGGED_OUT"
 
+        # Nếu phát hiện nút 'Tham gia nhóm' thì ấn tham gia như logic join_group.py
+        try:
+            from actions.m_facebook.join_group import check_and_join_if_needed_m
+            check_and_join_if_needed_m(driver, uid=uid, flow_type=flow_type, group_id=g_id)
+        except Exception:
+            pass
+
         # Lấy nội dung comment cho group này từ task_config
         # Đặc điểm trên m.facebook: Bỏ qua những group mang nội dung là comment ảnh
         comment_content = "Tương tác chéo bài viết uy tín nhé ạ!"
@@ -63,7 +70,7 @@ def process_group_cycle_m(driver, uid, group_id, is_edit_comment="yes", task_con
             return False
 
         # Bước 3: Đăng bình luận
-        res_comment = post_comment(driver, content=comment_content, flow_type=flow_type)
+        res_comment = post_comment(driver, content=comment_content, flow_type=flow_type, uid=uid, group_id=g_id)
         if res_comment:
             # Đặc điểm trên m.facebook: Bỏ qua logic check phê duyệt (kể cả khi bật config IsCheckApproval)
             if task_config and task_config.get("IsCheckApproval"):

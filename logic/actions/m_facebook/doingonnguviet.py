@@ -112,15 +112,7 @@ def change_language_to_vietnamese(driver, flow_type="0", uid=""):
     try:
         from actions.m_facebook.login.detector import check_has_login_form
         if check_has_login_form(driver):
-            print(f"[Thread-{flow_type}]{uid_tag} ❌ Phát hiện form đăng nhập UID/Password khi truy cập URL đổi ngôn ngữ!")
-            if uid:
-                try:
-                    from utils.file_utils import update_account_note
-                    update_account_note(uid, "Login fail")
-                except Exception as e_note:
-                    print(f"[Thread-{flow_type}]{uid_tag} Lỗi cập nhật note: {e_note}")
-                print(f"[{uid}] UI_NOTE|Login fail", flush=True)
-                print(f"[{uid}] UI_LOGIN_FAILED", flush=True)
+            print(f"[Thread-{flow_type}]{uid_tag} ⚠️ Phát hiện form đăng nhập UID/Password khi truy cập URL đổi ngôn ngữ!")
             return False
     except Exception:
         pass

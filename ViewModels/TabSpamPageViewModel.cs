@@ -332,6 +332,7 @@ namespace FPlusClone.ViewModels
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            RefreshTaskAccountsProxy();
             SaveUIConfig();
             SavePageComments();
 

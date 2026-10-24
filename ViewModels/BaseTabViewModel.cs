@@ -154,15 +154,54 @@ namespace FPlusClone.ViewModels
                             int idx = existingCount % proxyLines.Count;
                             proxyLabel = proxyLines[idx];
                         }
-                        else if (appSettings.ProxyMethod == 2)
+                        else if (appSettings.ProxyMethod == 2 && !string.IsNullOrEmpty(appSettings.KiotProxyKey))
                         {
-                            proxyLabel = string.IsNullOrEmpty(appSettings.KiotProxyKey)
-                                ? "KiotProxy (no key)"
-                                : $"KiotProxy ({appSettings.KiotProxyKey.Substring(0, Math.Min(8, appSettings.KiotProxyKey.Length))}...)";    
+                            proxyLabel = $"KiotProxy ({appSettings.KiotProxyKey.Substring(0, Math.Min(8, appSettings.KiotProxyKey.Length))}...)";    
+                        }
+                        else
+                        {
+                            // ProxyMethod == 0 ("Không dùng" từ Settings):
+                            // Dùng proxy sẵn có từ cột Proxy của account đó, nếu trống thì không gán proxy ("Direct")
+                            proxyLabel = !string.IsNullOrWhiteSpace(originalAcc.Proxy) ? originalAcc.Proxy.Trim() : "Direct";
                         }
                         TaskAccounts.Add(new TaskAccount { Account = originalAcc, Proxy = proxyLabel, IsSelected = true });
                         existingCount++;
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Làm mới proxy cho các tài khoản đang có trong TaskAccounts theo cấu hình Settings hiện tại.
+        /// Nếu ProxyMethod == 0 ("Không dùng"): Dùng proxy sẵn có trong cột Proxy của từng tài khoản, nếu trống thì để "Direct".
+        /// </summary>
+        public void RefreshTaskAccountsProxy()
+        {
+            var appSettings = SettingsViewModel.Load();
+            var proxyLines = (appSettings.ProxyList ?? "")
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(l => !string.IsNullOrWhiteSpace(l))
+                .ToList();
+
+            for (int i = 0; i < TaskAccounts.Count; i++)
+            {
+                var taskAcc = TaskAccounts[i];
+                var acc = taskAcc.Account;
+                if (acc == null) continue;
+
+                if (appSettings.ProxyMethod == 1 && proxyLines.Count > 0)
+                {
+                    taskAcc.Proxy = proxyLines[i % proxyLines.Count];
+                }
+                else if (appSettings.ProxyMethod == 2 && !string.IsNullOrEmpty(appSettings.KiotProxyKey))
+                {
+                    taskAcc.Proxy = $"KiotProxy ({appSettings.KiotProxyKey.Substring(0, Math.Min(8, appSettings.KiotProxyKey.Length))}...)";
+                }
+                else
+                {
+                    // ProxyMethod == 0 ("Không dùng" từ Settings):
+                    // Dùng proxy sẵn có từ cột Proxy của account đó, nếu trống thì không gán proxy ("Direct")
+                    taskAcc.Proxy = !string.IsNullOrWhiteSpace(acc.Proxy) ? acc.Proxy.Trim() : "Direct";
                 }
             }
         }

@@ -218,6 +218,7 @@ namespace FPlusClone.ViewModels
         private void ExecuteStartTask()
         {
             if (IsRunning) return;
+            RefreshTaskAccountsProxy();
             SaveUIConfig();
 
             if (!IsOutModeAll && string.IsNullOrWhiteSpace(GroupUids))

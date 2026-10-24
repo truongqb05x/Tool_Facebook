@@ -213,8 +213,8 @@ def check_is_logged_in(driver, uid):
         curr_url = (driver.current_url or "").lower()
 
         # 0. Nếu đang có modal cảnh báo hành vi tự động thực sự hiển thị trên màn hình -> CHƯA ĐĂNG NHẬP (bị chặn)
-        from actions.m_facebook.login.automated_modal import find_suspect_automated_behavior_modal
-        if find_suspect_automated_behavior_modal(driver):
+        from actions.m_facebook.login.automated_modal import is_automated_or_checkpoint_url, find_suspect_automated_behavior_modal
+        if is_automated_or_checkpoint_url(curr_url) and find_suspect_automated_behavior_modal(driver):
             return False
 
         # 0.1 Nếu đang ở màn hình nhập mã Email OTP, Phê duyệt thiết bị khác, hoặc 2FA TOTP -> CHƯA ĐĂNG NHẬP

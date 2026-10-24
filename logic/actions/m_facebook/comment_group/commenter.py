@@ -10,19 +10,36 @@ from .post_finder import (
     get_commented_history_file
 )
 
-def post_comment(driver, content="Tương tác chéo bài viết uy tín nhé ạ!", flow_type="0"):
+def post_comment(driver, content="Tương tác chéo bài viết uy tín nhé ạ!", flow_type="0", uid="", group_id=""):
     """
     Thực hiện nhập nội dung bình luận vào ô textarea và nhấn nút 'Đăng bình luận'.
+    Nếu phát hiện nút 'Tham gia nhóm' (Join group), tự động click tham gia như join_group.py rồi tiếp tục.
     Sau khi đăng, trích xuất và in ID bài viết từ URL.
     """
     if not content:
         content = "Check inbox nhé ạ!"
 
-    time.sleep(2.0)
+    time.sleep(1.5)
+
+    # 0. NẾU PHÁT HIỆN NÚT THAM GIA NHÓM THÌ BẤM THAM GIA NHƯ LOGIC JOIN_GROUP
+    try:
+        from actions.m_facebook.join_group import check_and_join_if_needed_m
+        if check_and_join_if_needed_m(driver, uid=uid, flow_type=flow_type, group_id=group_id):
+            time.sleep(2.0)
+    except Exception:
+        pass
 
     # 1. TÌM VÀ NHẬP NỘI DUNG VÀO Ô BÌNH LUẬN (TEXTAREA)
     textarea = None
-    for _ in range(15):
+    for attempt in range(15):
+        if attempt == 3:
+            try:
+                from actions.m_facebook.join_group import check_and_join_if_needed_m
+                if check_and_join_if_needed_m(driver, uid=uid, flow_type=flow_type, group_id=group_id):
+                    time.sleep(2.0)
+            except Exception:
+                pass
+
         boxes = driver.find_elements(
             By.XPATH,
             "//textarea[@placeholder='Viết bình luận công khai…'] | "

@@ -78,7 +78,7 @@ namespace FPlusClone.ViewModels
             set { if (_editAfterPost != value) { _editAfterPost = value; OnPropertyChanged(); } }
         }
 
-        private bool _isCheckApproval;
+        private bool _isCheckApproval = true;
         public bool IsCheckApproval
         {
             get => _isCheckApproval;
@@ -268,7 +268,7 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("DelayAccountMax", out v)) DelayAccountMax = v.GetInt32();
                         if (config.TryGetValue("IsResetDcom", out v)) IsResetDcom = v.GetBoolean();
                         if (config.TryGetValue("ResetDcomAfter", out v)) ResetDcomAfter = v.GetInt32();
-                        if (config.TryGetValue("IsCheckApproval", out v)) IsCheckApproval = v.GetBoolean();
+                        IsCheckApproval = true; // Mặc định luôn bật check phê duyệt
                         if (config.TryGetValue("IsStopOnCheckpoint", out v)) IsStopOnCheckpoint = v.GetBoolean();
                         if (config.TryGetValue("StopOnCheckpointCount", out v)) StopOnCheckpointCount = v.GetInt32();
                         if (config.TryGetValue("IsMobileFacebook", out v)) IsMobileFacebook = v.GetBoolean();
@@ -342,6 +342,7 @@ namespace FPlusClone.ViewModels
         private void StartTask()
         {
             if (IsRunning) return;
+            RefreshTaskAccountsProxy();
             SaveUIConfig();
 
             var selectedTaskAccounts = TaskAccounts.Where(t => t.IsSelected).ToList();

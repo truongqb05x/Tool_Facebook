@@ -85,9 +85,6 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
         is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
         if is_mobile:
             from actions.m_facebook.join_group import join_single_group_m
-            do_join = join_single_group_m
-        else:
-            do_join = join_single_group
 
         idx = 0
         while idx < len(group_join_list):
@@ -97,7 +94,10 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 continue
             
             try:
-                success = do_join(driver, wait, uid, gid)
+                if is_mobile:
+                    success = join_single_group_m(driver, wait, uid, gid, task_config=task_config, parts=parts)
+                else:
+                    success = join_single_group(driver, wait, uid, gid)
                 if success == "SKIP":
                     idx += 1
                     continue

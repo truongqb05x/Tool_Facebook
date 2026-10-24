@@ -36,36 +36,55 @@ AUTOMATED_BEHAVIOR_KEYWORDS = [
 ]
 
 
+def is_automated_or_checkpoint_url(url: str) -> bool:
+    """
+    Kiểm tra nhanh URL có phải là URL checkpoint hoặc cảnh báo hành vi tự động không:
+    - Chứa id checkpoint 601051028565049
+    - Chứa 'checkpoint'
+    - Chứa 'automated'
+    - Chứa 'suspect'
+    """
+    if not url:
+        return False
+    u = url.lower()
+    return (
+        "601051028565049" in u
+        or "checkpoint" in u
+        or "automated" in u
+        or "suspect" in u
+    )
+
+
+def is_save_device_url(url: str) -> bool:
+    """
+    Kiểm tra URL có phải là màn hình save-device không:
+    - Chứa 'save-device'
+    - Chứa 'save_device'
+    """
+    if not url:
+        return False
+    u = url.lower()
+    return "save-device" in u or "save_device" in u
+
+
 def find_suspect_automated_behavior_modal(driver, uid="", flow_type="0"):
     """
     Kiểm tra và tìm nút Dismiss trên modal/checkpoint cảnh báo hành vi tự động:
     'We suspect automated behavior on your account' (Checkpoint 601051028565049)
+    Tối ưu: Chỉ khi URL thỏa mãn điều kiện checkpoint/suspect mới bắt đầu quét tìm nút.
     """
     try:
+        curr_url = (driver.current_url or "").lower()
+
+        # Tối ưu hóa: Nếu URL KHÔNG thỏa mãn điều kiện checkpoint/automated/suspect/601051028565049
+        # thì bỏ qua ngay lập tức, không tốn tài nguyên quét danh sách selector
+        if not is_automated_or_checkpoint_url(curr_url):
+            return None
+
         try:
             driver.switch_to.default_content()
         except Exception:
             pass
-
-        curr_url = (driver.current_url or "").lower()
-        curr_title = (driver.title or "").strip()
-
-        # 1. Quét nội dung trang hoặc URL để xác định có đang ở màn hình cảnh báo hay không
-        page_text = ""
-        try:
-            body = driver.find_element(By.TAG_NAME, "body")
-            page_text = (body.text or "").lower()
-        except Exception:
-            pass
-
-        is_suspect_context = (
-            "601051028565049" in curr_url
-            or "checkpoint" in curr_url
-            or "automated" in curr_url
-            or "suspect" in curr_url
-            or "601051028565049" in page_text
-            or any(kw in page_text for kw in AUTOMATED_BEHAVIOR_KEYWORDS)
-        )
 
         # 2. Selector chuẩn xác cho nút DISMISS đa ngôn ngữ
         dismiss_selectors = [
@@ -118,19 +137,18 @@ def find_suspect_automated_behavior_modal(driver, uid="", flow_type="0"):
             "//button[contains(., 'Ignora') or contains(., 'Chiudi') or contains(., 'Kapat') or contains(., 'Odrzuć')]"
         ]
 
-        # Nếu đang ở context Checkpoint / Cảnh báo hành vi, bổ sung thêm các selector form checkpoint
-        if is_suspect_context:
-            dismiss_selectors.extend([
-                "//form[contains(@action, 'checkpoint')]//button[@type='submit']",
-                "//form[contains(@action, 'checkpoint')]//button",
-                "//form[contains(@action, 'checkpoint')]//input[@type='submit']",
-                "div._857a button",
-                "article._55wr div._857a button",
-                "//div[contains(@class, '_857a')]//button",
-                "//div[contains(@class, '_857a')]//*[@role='button']",
-                "//article[contains(@class, '_55wr')]//button[@type='submit']",
-                "//article[contains(@class, '_55wr')]//button[contains(@class, '_54k8')]"
-            ])
+        # Bổ sung các selector form checkpoint khi ở context checkpoint
+        dismiss_selectors.extend([
+            "//form[contains(@action, 'checkpoint')]//button[@type='submit']",
+            "//form[contains(@action, 'checkpoint')]//button",
+            "//form[contains(@action, 'checkpoint')]//input[@type='submit']",
+            "div._857a button",
+            "article._55wr div._857a button",
+            "//div[contains(@class, '_857a')]//button",
+            "//div[contains(@class, '_857a')]//*[@role='button']",
+            "//article[contains(@class, '_55wr')]//button[@type='submit']",
+            "//article[contains(@class, '_55wr')]//button[contains(@class, '_54k8')]"
+        ])
 
         for sel in dismiss_selectors:
             try:
@@ -147,18 +165,17 @@ def find_suspect_automated_behavior_modal(driver, uid="", flow_type="0"):
             except Exception:
                 pass
 
-        if is_suspect_context:
-            cand_btns = (
-                driver.find_elements(By.CSS_SELECTOR, "div._857a button, article._55wr button[type='submit']")
-                or driver.find_elements(By.XPATH, "//form[contains(@action, 'checkpoint')]//button")
-                or driver.find_elements(By.XPATH, "//article[contains(@class, '_55wr')]//button")
-            )
-            for b in cand_btns:
-                try:
-                    if b.is_displayed():
-                        return b
-                except Exception:
-                    pass
+        cand_btns = (
+            driver.find_elements(By.CSS_SELECTOR, "div._857a button, article._55wr button[type='submit']")
+            or driver.find_elements(By.XPATH, "//form[contains(@action, 'checkpoint')]//button")
+            or driver.find_elements(By.XPATH, "//article[contains(@class, '_55wr')]//button")
+        )
+        for b in cand_btns:
+            try:
+                if b.is_displayed():
+                    return b
+            except Exception:
+                pass
 
     except Exception:
         pass
@@ -170,52 +187,46 @@ def handle_save_device_flow(driver, uid="", flow_type="0") -> bool:
     """
     Xử lý:
     1. Khi URL chuyển đến https://m.facebook.com/login/save-device/ -> F5 / Reload trang (driver.refresh()).
-    2. Sau khi F5, URL chuyển thành Checkpoint 601051028565049 hoặc xuất hiện modal
-       'We suspect automated behavior on your account'.
-    3. Bấm nút Dismiss đa ngôn ngữ bằng click_dismiss_button_reliably.
-    4. Tự động chuyển tiếp vào trang chủ https://m.facebook.com/ khi đã có cookie xác thực c_user.
+    2. Sau khi F5 (hoặc khi mở trình duyệt đã login sẵn), kiểm tra URL:
+       Nếu URL thỏa mãn checkpoint/suspect ("601051028565049", "checkpoint", "automated", "suspect")
+       mới bắt đầu quét và nhấn nút Dismiss. Còn nếu URL không thỏa mãn thì không cần check.
+    3. Tự động chuyển tiếp vào trang chủ https://m.facebook.com/ khi đã có cookie xác thực c_user.
     """
     uid_tag = f" [{uid}]" if uid else ""
     try:
         curr_url = (driver.current_url or "").lower()
-        curr_ps_lower = (driver.page_source or "").lower()
-        is_save_device = "save-device" in curr_url or "save_device" in curr_url
-        has_automated_text = any(kw in curr_ps_lower for kw in AUTOMATED_BEHAVIOR_KEYWORDS)
-        is_automated_cp = (
-            "601051028565049" in curr_url
-            or "checkpoint" in curr_url
-            or "automated" in curr_url
-            or "suspect" in curr_url
-            or "601051028565049" in curr_ps_lower
-            or has_automated_text
-        )
+        is_save_device = is_save_device_url(curr_url)
+        is_automated_cp = is_automated_or_checkpoint_url(curr_url)
 
-        # BƯỚC 1: Nếu đang ở màn hình save-device -> F5 / Reload trang theo đúng logic người dùng
+        # TỐI ƯU HÓA: Nếu URL KHÔNG thỏa mãn save-device và KHÔNG thỏa mãn checkpoint/suspect
+        # thì bỏ qua ngay lập tức, không tốn thời gian check và nhấn.
+        if not is_save_device and not is_automated_cp:
+            return False
+
+        # TRƯỜNG HỢP 1: Nếu đang ở màn hình save-device -> F5 / Reload trang theo đúng logic người dùng
         if is_save_device:
             print(f"[Thread-{flow_type}]{uid_tag} 🔄 Phát hiện màn hình save-device. Tiến hành F5 lại trang...")
             driver.refresh()
             time.sleep(3)
             curr_url = (driver.current_url or "").lower()
-            curr_ps_lower = (driver.page_source or "").lower()
-            has_automated_text = any(kw in curr_ps_lower for kw in AUTOMATED_BEHAVIOR_KEYWORDS)
-            is_automated_cp = (
-                "601051028565049" in curr_url
-                or "checkpoint" in curr_url
-                or has_automated_text
-            )
+            is_save_device = is_save_device_url(curr_url)
+            is_automated_cp = is_automated_or_checkpoint_url(curr_url)
 
-        # BƯỚC 2: Kiểm tra và tìm nút Dismiss trên modal/checkpoint cảnh báo hành vi tự động
+        # Nếu sau khi F5 mà URL đã thoát vào trang chủ bình thường (không còn checkpoint hay save-device)
+        if not is_save_device and not is_automated_cp:
+            return True
+
+        # TRƯỜNG HỢP 2: Nếu URL thỏa mãn checkpoint / cảnh báo hành vi tự động -> Bắt đầu check và nhấn Dismiss
         dismiss_btn = None
-        max_attempts = 6 if (is_save_device or is_automated_cp) else 3
-        for attempt in range(1, max_attempts + 1):
-            dismiss_btn = find_suspect_automated_behavior_modal(driver, uid=uid, flow_type=flow_type)
-            if dismiss_btn:
-                break
-            if attempt < max_attempts:
-                time.sleep(1)
+        if is_automated_cp:
+            max_attempts = 4
+            for attempt in range(1, max_attempts + 1):
+                dismiss_btn = find_suspect_automated_behavior_modal(driver, uid=uid, flow_type=flow_type)
+                if dismiss_btn:
+                    break
+                if attempt < max_attempts:
+                    time.sleep(1)
 
-        # Nếu tìm thấy nút hoặc URL chắc chắn là checkpoint cảnh báo
-        if dismiss_btn or is_automated_cp:
             if not dismiss_btn:
                 # Cố gắng fallback lần cuối lấy submit button trong form checkpoint
                 try:
@@ -240,7 +251,8 @@ def handle_save_device_flow(driver, uid="", flow_type="0") -> bool:
                     time.sleep(2)
 
                 # Nếu sau 2 lần bấm mà vẫn chưa thoát, thử F5 lại trang một lần nữa
-                if find_suspect_automated_behavior_modal(driver, uid=uid, flow_type=flow_type):
+                curr_url = (driver.current_url or "").lower()
+                if is_automated_or_checkpoint_url(curr_url) and find_suspect_automated_behavior_modal(driver, uid=uid, flow_type=flow_type):
                     driver.refresh()
                     time.sleep(3)
                     final_btn = find_suspect_automated_behavior_modal(driver, uid=uid, flow_type=flow_type)
@@ -249,36 +261,36 @@ def handle_save_device_flow(driver, uid="", flow_type="0") -> bool:
                         click_dismiss_button_reliably(driver, final_btn, uid=uid, flow_type=flow_type)
                         time.sleep(2)
 
-            # BƯỚC 3: Điều hướng ngay vào m.facebook.com để làm mới trang và thoát khỏi màn hình checkpoint
-            try:
-                print(f"[Thread-{flow_type}]{uid_tag} 🌐 Đã bấm Dismiss! Đang chuyển hướng vào m.facebook.com...")
-                driver.get("https://m.facebook.com/")
-                time.sleep(2)
+                # BƯỚC 3: Điều hướng ngay vào m.facebook.com để làm mới trang và thoát khỏi màn hình checkpoint
+                try:
+                    print(f"[Thread-{flow_type}]{uid_tag} 🌐 Đã bấm Dismiss! Đang chuyển hướng vào m.facebook.com...")
+                    driver.get("https://m.facebook.com/")
+                    time.sleep(2)
 
-                # Nếu sau khi vào m.facebook.com mà vẫn hiển thị màn hình save-device -> bấm OK/Lúc khác
-                curr_url = (driver.current_url or "").lower()
-                if "save-device" in curr_url or "save_device" in curr_url:
-                    for sel in [
-                        "//button[@value='OK' or @name='ok' or contains(translate(., 'OK', 'ok'), 'ok') or contains(., 'Lưu')]",
-                        "//input[@type='submit' and (@value='OK' or contains(@value, 'OK') or contains(@value, 'Lưu'))]",
-                        "//button[@type='submit' and not(contains(@value, 'Cancel')) and not(contains(@value, 'Dismiss'))]",
-                        "//a[contains(@href, 'save-device') or contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác') or contains(., 'Để sau')]",
-                        "//button[contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác')]"
-                    ]:
-                        try:
-                            for b in driver.find_elements(By.XPATH, sel):
-                                if b.is_displayed():
-                                    driver.execute_script("arguments[0].click();", b)
-                                    time.sleep(2)
-                                    break
-                        except Exception:
-                            pass
-            except Exception as e_nav:
-                print(f"[Thread-{flow_type}]{uid_tag} Lỗi điều hướng m.facebook.com: {e_nav}")
+                    # Nếu sau khi vào m.facebook.com mà vẫn hiển thị màn hình save-device -> bấm OK/Lúc khác
+                    curr_url = (driver.current_url or "").lower()
+                    if is_save_device_url(curr_url):
+                        for sel in [
+                            "//button[@value='OK' or @name='ok' or contains(translate(., 'OK', 'ok'), 'ok') or contains(., 'Lưu')]",
+                            "//input[@type='submit' and (@value='OK' or contains(@value, 'OK') or contains(@value, 'Lưu'))]",
+                            "//button[@type='submit' and not(contains(@value, 'Cancel')) and not(contains(@value, 'Dismiss'))]",
+                            "//a[contains(@href, 'save-device') or contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác') or contains(., 'Để sau')]",
+                            "//button[contains(translate(., 'NOT NOW', 'not now'), 'not now') or contains(., 'Lúc khác')]"
+                        ]:
+                            try:
+                                for b in driver.find_elements(By.XPATH, sel):
+                                    if b.is_displayed():
+                                        driver.execute_script("arguments[0].click();", b)
+                                        time.sleep(2)
+                                        break
+                            except Exception:
+                                pass
+                except Exception as e_nav:
+                    print(f"[Thread-{flow_type}]{uid_tag} Lỗi điều hướng m.facebook.com: {e_nav}")
 
-            return True
+                return True
 
-        # BƯỚC 4: Fallback cho màn hình save-device (nếu F5 mà vẫn ở save-device và không chuyển checkpoint)
+        # Fallback cho màn hình save-device (nếu F5 mà vẫn ở save-device và không chuyển checkpoint)
         if is_save_device:
             time.sleep(1)
 
@@ -308,7 +320,7 @@ def handle_save_device_flow(driver, uid="", flow_type="0") -> bool:
             try:
                 cookies = driver.get_cookies()
                 has_c_user = any(c.get("name") == "c_user" for c in cookies)
-                if has_c_user and ("save-device" in (driver.current_url or "").lower()):
+                if has_c_user and is_save_device_url(driver.current_url):
                     driver.get("https://m.facebook.com/")
                     time.sleep(2)
             except Exception:

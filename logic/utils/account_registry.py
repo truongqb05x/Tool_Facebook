@@ -155,13 +155,16 @@ def resolve_task_proxy(uid, raw_proxy_field="", task_config=None, cycle_count=1)
     """
     Đồng bộ logic phân giải proxy hoàn toàn với task_runner.py / TabSpamGroup:
     1. ProxyMethod từ Settings:
-       - 0: Không dùng proxy (DIRECT)
+       - 0: Không dùng proxy từ Settings -> Dùng proxy sẵn có từ cột proxy của account đó, nếu trống thì không gán proxy (DIRECT)
        - 1: Proxy Tĩnh từ ProxyList (round-robin theo SelectedAccounts)
        - 2: KiotProxy động (theo KiotProxyKey có cache & reset DCOM)
-    2. Fallback sang proxy gắn theo tài khoản nếu không có ProxyMethod.
+    2. Fallback sang proxy gắn theo tài khoản nếu proxy_method == 0 hoặc chưa có proxy từ Settings.
     """
     proxy_config = None
     proxy_str = None
+
+    if raw_proxy_field and raw_proxy_field.strip().upper() in ("DIRECT", "NONE", "NULL"):
+        raw_proxy_field = ""
 
     if task_config:
         proxy_method = task_config.get("ProxyMethod", 0)
@@ -217,17 +220,19 @@ def resolve_task_proxy(uid, raw_proxy_field="", task_config=None, cycle_count=1)
                 if kiot_proxy_str:
                     proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
                     proxy_str = kiot_proxy_str
-        else:  # proxy_method == 0 -> Direct
-            proxy_config = "DIRECT"
-            proxy_str = "DIRECT"
-            raw_proxy_field = ""
+        else:
+            # proxy_method == 0 ("Không dùng" từ Settings):
+            # Không gán proxy từ Settings. Dùng proxy sẵn có từ cột proxy của account.
+            # Nếu trống thì không gán proxy (chạy Direct).
+            pass
 
-    # Fallback sang proxy riêng gắn theo tài khoản
+    # Fallback sang proxy riêng gắn theo tài khoản nếu chưa có proxy từ Settings
     if not proxy_config and raw_proxy_field:
-        if ":" not in raw_proxy_field and len(raw_proxy_field) > 10:
+        raw_proxy_clean = raw_proxy_field.strip()
+        if ":" not in raw_proxy_clean and len(raw_proxy_clean) > 10:
             from utils.kiot_proxy import get_new_kiot_proxy, parse_kiot_proxy_string
             from core.globals import KIOT_PROXY_LOCK, KIOT_PROXY_CACHE
-            assigned_kiot_key = raw_proxy_field
+            assigned_kiot_key = raw_proxy_clean
             kiot_proxy_str = None
             with KIOT_PROXY_LOCK:
                 cached = KIOT_PROXY_CACHE.get(assigned_kiot_key)
@@ -241,10 +246,11 @@ def resolve_task_proxy(uid, raw_proxy_field="", task_config=None, cycle_count=1)
                 proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
                 proxy_str = kiot_proxy_str
         else:
-            proxy_str = raw_proxy_field
+            proxy_str = raw_proxy_clean
             proxy_config = parse_proxy_str(proxy_str)
 
-    if proxy_config == "DIRECT":
+    if not proxy_config or proxy_config == "DIRECT":
         proxy_config = None
+        proxy_str = "Direct"
 
     return proxy_config, proxy_str

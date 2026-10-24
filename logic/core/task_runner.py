@@ -78,12 +78,29 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         # Proxy handling
         proxy_config = None
         proxy_str = None
-        proxy_field = parts[5].strip() if len(parts) > 5 else ""
+
+        # Trích xuất proxy_field từ cookie_line (cột proxy của account)
+        proxy_field = ""
+        if len(parts) >= 8:
+            proxy_field = parts[7].strip()
+        elif len(parts) >= 6:
+            p_last = parts[-1].strip()
+            if ":" in p_last or (p_last.isalnum() and len(p_last) > 10 and "c_user=" not in p_last and "@" not in p_last):
+                proxy_field = p_last
+            else:
+                proxy_field = parts[5].strip()
+        elif len(parts) >= 4:
+            p_last = parts[-1].strip()
+            if ":" in p_last and "c_user=" not in p_last and "@" not in p_last:
+                proxy_field = p_last
+
+        if proxy_field.upper() in ("DIRECT", "NONE", "NULL"):
+            proxy_field = ""
 
         # Ưu tiên: dùng proxy từ task_config (cài đặt Settings UI)
         if task_config:
             proxy_method = task_config.get("ProxyMethod", 0)
-            if proxy_method == 1:  # Tĩnh
+            if proxy_method == 1:  # Tĩnh từ Settings
                 proxy_list = task_config.get("ProxyList", [])
                 if proxy_list:
                     # Phân phối round-robin theo thứ tự của task_config["SelectedAccounts"]
@@ -95,7 +112,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                     proxy_str = proxy_list[acc_index % len(proxy_list)]
                     proxy_config = parse_proxy_str(proxy_str)
                     # Sử dụng proxy tĩnh từ cài đặt
-            elif proxy_method == 2:  # KiotProxy
+            elif proxy_method == 2:  # KiotProxy từ Settings
                 kiot_key = task_config.get("KiotProxyKey", "")
                 is_reset_dcom = task_config.get("IsResetDcom", False)
                 reset_dcom_after = task_config.get("ResetDcomAfter", 2)
@@ -137,16 +154,15 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         proxy_config = parse_kiot_proxy_string(kiot_proxy_str)
                         proxy_str = kiot_proxy_str
                         # Sử dụng KiotProxy từ cài đặt
-            else:  # proxy_method == 0 hoặc không xác định → không dùng proxy
-                proxy_config = "DIRECT"
-                proxy_str = "DIRECT"
-                proxy_field = ""  # Đặt proxy_field rỗng để bỏ qua fallback phía dưới
-                # Không sử dụng proxy
+            else:
+                # proxy_method == 0 ("Không dùng" từ Settings):
+                # Không gán proxy từ Settings. Sẽ dùng proxy sẵn có từ cột proxy của account (proxy_field).
+                # Nếu trống thì không gán proxy (chạy Direct).
+                pass
         
-        # Chỉ xử lý proxy theo cách cũ nếu chưa được gán từ Settings UI
-        if task_config and task_config.get("ProxyMethod", 0) in (0, 1, 2):
-            pass  # Đã xử lý bên trên
-        elif not proxy_config and proxy_field:
+        # Nếu chưa có proxy từ Settings (ProxyMethod == 0 hoặc proxy tĩnh/kiot rỗng):
+        # Dùng proxy sẵn có từ cột proxy của account đó (proxy_field)
+        if not proxy_config and proxy_field:
             if ":" not in proxy_field and len(proxy_field) > 10:
                 # Kiot Proxy Key provided from UI
                 assigned_kiot_key = proxy_field
@@ -254,7 +270,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                         proxy_str = kiot_proxy_str
 
             # Không dùng proxy nếu chưa được cấu hình
-            if not proxy_config:
+            if not proxy_config or proxy_config == "DIRECT":
                 proxy_config = None
                 proxy_str = "Direct"
         

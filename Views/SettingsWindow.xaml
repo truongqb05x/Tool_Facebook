@@ -63,16 +63,16 @@
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                 <TextBlock Text="Phương thức Proxy" FontSize="12"
                                            FontWeight="SemiBold" Foreground="#202124"/>
-                                <TextBlock Text="Chọn loại proxy để sử dụng"
+                                <TextBlock Text="Không dùng: dùng proxy theo tài khoản nếu có"
                                            FontSize="11" Foreground="#5f6368" Margin="0,2,0,0"/>
                             </StackPanel>
                             <Border Grid.Column="1" BorderBrush="#dadce0" BorderThickness="1" Background="White">
                                 <ComboBox SelectedIndex="{Binding ProxyMethod, UpdateSourceTrigger=PropertyChanged}"
                                           Padding="8,6" FontSize="12" BorderThickness="0"
                                           VerticalContentAlignment="Center" Background="White">
-                                    <ComboBoxItem Content="Không dùng"/>
-                                    <ComboBoxItem Content="Proxy tĩnh"/>
-                                    <ComboBoxItem Content="KiotProxy"/>
+                                    <ComboBoxItem Content="Không dùng" ToolTip="Dùng proxy sẵn có trong cột Proxy của từng tài khoản (nếu trống thì không dùng proxy)"/>
+                                    <ComboBoxItem Content="Proxy tĩnh" ToolTip="Dùng danh sách proxy tĩnh"/>
+                                    <ComboBoxItem Content="KiotProxy" ToolTip="Dùng KiotProxy xoay IP"/>
                                 </ComboBox>
                             </Border>
                         </Grid>

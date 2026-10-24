@@ -16,7 +16,21 @@ namespace FPlusClone.Utils
         public static string FormatAccountForPython(FacebookAccount acc, string proxy = null)
         {
             if (acc == null) return string.Empty;
-            string effectiveProxy = !string.IsNullOrWhiteSpace(proxy) ? proxy : (acc.Proxy ?? string.Empty);
+
+            string effectiveProxy = string.Empty;
+            if (!string.IsNullOrWhiteSpace(proxy)
+                && !proxy.Equals("Direct", StringComparison.OrdinalIgnoreCase)
+                && !proxy.StartsWith("KiotProxy", StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveProxy = proxy.Trim();
+            }
+            else if (!string.IsNullOrWhiteSpace(acc.Proxy)
+                && !acc.Proxy.Equals("Direct", StringComparison.OrdinalIgnoreCase)
+                && !acc.Proxy.StartsWith("KiotProxy", StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveProxy = acc.Proxy.Trim();
+            }
+
             return $"{acc.Uid}|{acc.Password}|{acc.TwoFA}|{acc.Cookie}|{acc.Token}|{acc.Email}|{acc.PassEmail}|{effectiveProxy}";
         }
 

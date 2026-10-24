@@ -427,23 +427,13 @@
                                 </Separator>
                                 <MenuItem Header="Check &amp; info"/>
                                 <Separator/>
-                                <MenuItem Header="View in Chrome">
-                                    <MenuItem Header="View in m.facebook" Command="{Binding ViewInChromeCommand}">
-                                        <MenuItem.CommandParameter>
-                                            <MultiBinding Converter="{StaticResource MultiParamConverter}">
-                                                <Binding Source="m"/>
-                                                <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
-                                            </MultiBinding>
-                                        </MenuItem.CommandParameter>
-                                    </MenuItem>
-                                    <MenuItem Header="View in www.facebook" Command="{Binding ViewInChromeCommand}">
-                                        <MenuItem.CommandParameter>
-                                            <MultiBinding Converter="{StaticResource MultiParamConverter}">
-                                                <Binding Source="www"/>
-                                                <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
-                                            </MultiBinding>
-                                        </MenuItem.CommandParameter>
-                                    </MenuItem>
+                                <MenuItem Header="View in Chrome" Command="{Binding ViewInChromeCommand}">
+                                    <MenuItem.CommandParameter>
+                                        <MultiBinding Converter="{StaticResource MultiParamConverter}">
+                                            <Binding Source="www"/>
+                                            <Binding RelativeSource="{RelativeSource AncestorType=ContextMenu}" Path="PlacementTarget.SelectedItems"/>
+                                        </MultiBinding>
+                                    </MenuItem.CommandParameter>
                                 </MenuItem>
                                 <MenuItem Header="Login with User|Pass" Command="{Binding LoginUserPassCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
                                 <MenuItem Header="Copy">

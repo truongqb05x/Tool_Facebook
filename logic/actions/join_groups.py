@@ -318,7 +318,7 @@ def _handle_public_group_after_join(driver, uid, group_id):
             else:
                 raise inner_e
 
-def join_single_group(driver, wait, uid, group_id):
+def join_single_group(driver, wait, uid, group_id, *args, **kwargs):
     """
     Thực hiện logic tham gia một nhóm cụ thể và xử lý popup câu hỏi nếu có.
     Trả về True nếu thành công hoặc đã tham gia, False nếu có lỗi.

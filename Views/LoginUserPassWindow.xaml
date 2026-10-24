@@ -40,16 +40,9 @@
             <StackPanel>
                 <TextBlock Text="Chế độ giao diện" FontWeight="SemiBold" FontSize="13" Foreground="#334155" Margin="0,0,0,10"/>
 
-                <!-- Option m -->
-                <Border x:Name="BorderModeM" Background="#F8FAFC" BorderBrush="#1877F2" BorderThickness="1.5" CornerRadius="6" Padding="10,8" Margin="0,0,0,8" Cursor="Hand" MouseLeftButtonDown="SelectModeM_Click">
-                    <RadioButton x:Name="RadioModeM" GroupName="LoginMode" IsChecked="True" VerticalAlignment="Center">
-                        <TextBlock Text="m.facebook.com" FontWeight="Bold" FontSize="13" Foreground="#1E293B" Margin="6,0,0,0"/>
-                    </RadioButton>
-                </Border>
-
                 <!-- Option www -->
-                <Border x:Name="BorderModeWww" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Cursor="Hand" MouseLeftButtonDown="SelectModeWww_Click">
-                    <RadioButton x:Name="RadioModeWww" GroupName="LoginMode" IsChecked="False" VerticalAlignment="Center">
+                <Border x:Name="BorderModeWww" Background="#F8FAFC" BorderBrush="#1877F2" BorderThickness="1.5" CornerRadius="6" Padding="10,8" Cursor="Hand" MouseLeftButtonDown="SelectModeWww_Click">
+                    <RadioButton x:Name="RadioModeWww" GroupName="LoginMode" IsChecked="True" VerticalAlignment="Center">
                         <TextBlock Text="www.facebook.com" FontWeight="Bold" FontSize="13" Foreground="#1E293B" Margin="6,0,0,0"/>
                     </RadioButton>
                 </Border>

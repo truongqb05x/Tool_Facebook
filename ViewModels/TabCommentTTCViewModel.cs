@@ -218,6 +218,7 @@ namespace FPlusClone.ViewModels
 
         private void ExecuteStartTask()
         {
+            RefreshTaskAccountsProxy();
             var selectedAccs = TaskAccounts.Where(a => a.IsSelected).ToList();
             if (selectedAccs.Count == 0)
             {

@@ -121,22 +121,6 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Check phê duyệt" FontSize="12" FontWeight="SemiBold"/>
-                        <TextBlock Text="Kiểm tra trạng thái bình luận" FontSize="11" Foreground="#888"/>
-                    </StackPanel>
-                    <CheckBox Grid.Column="1" IsChecked="{Binding IsCheckApproval}" VerticalAlignment="Center">
-                        <CheckBox.LayoutTransform>
-                            <ScaleTransform ScaleX="1.2" ScaleY="1.2"/>
-                        </CheckBox.LayoutTransform>
-                    </CheckBox>
-                </Grid>
-
-                <Grid Margin="0,0,0,25">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
                         <TextBlock Text="Tạm dừng khi gặp checkpoint" FontSize="12" FontWeight="SemiBold"/>
                         <TextBlock Text="Dừng tool khi số nick die đạt giới hạn" FontSize="11" Foreground="#888"/>
                     </StackPanel>
