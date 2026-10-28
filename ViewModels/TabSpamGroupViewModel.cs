@@ -379,6 +379,9 @@ namespace FPlusClone.ViewModels
                 }).ToList(),
                 SelectedAccounts = selectedUids,
                 SelectedAccountsInfo = accountLines,
+                AccountLanguages = selectedTaskAccounts
+                    .Where(t => t?.Account != null && !string.IsNullOrEmpty(t.Account.Uid))
+                    .ToDictionary(t => t.Account.Uid, t => t.Account.Language ?? ""),
 
                 // Base Tab config
                 IsRepeat = IsRepeat,

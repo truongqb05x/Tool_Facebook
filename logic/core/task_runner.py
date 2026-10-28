@@ -45,6 +45,15 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         parts = cookie_line.split("|")
         uid = parts[0]
         
+        # Trích xuất ngôn ngữ được truyền trực tiếp từ UI nếu có
+        account_lang = ""
+        if len(parts) >= 9:
+            account_lang = parts[8].strip()
+        if not account_lang and task_config and isinstance(task_config, dict):
+            acc_langs = task_config.get("AccountLanguages", {})
+            if isinstance(acc_langs, dict):
+                account_lang = str(acc_langs.get(uid, "")).strip()
+
         # Bỏ qua tài khoản nếu đã bị block tính năng ở lượt chạy trước trong phiên chạy này
         if execution_mode == 1 and uid in BLOCKED_ACCOUNTS:
             print(f"[{uid}]  Tài khoản này đã bị chặn tính năng ở lượt chạy trước trong phiên này. Bỏ qua.")
@@ -292,6 +301,8 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 user_agent=user_agent,
                 is_mobile=is_mobile_task
             )
+            if driver:
+                setattr(driver, "_account_lang", account_lang)
             
             if execution_mode == 6:
                 target_url = "https://m.facebook.com/" if is_mobile_task else "https://www.facebook.com/"
@@ -433,7 +444,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                             print(f"[{uid}] ✅ Trình duyệt đã có phiên đăng nhập sẵn.")
                             try:
                                 from actions.utils.change_language_vie import check_and_change_language_to_vi
-                                check_and_change_language_to_vi(driver, uid)
+                                check_and_change_language_to_vi(driver, uid, account_lang=account_lang, task_config=task_config)
                             except Exception as e_lang:
                                 print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ (profile đã login): {e_lang}")
 
@@ -627,7 +638,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             if login_verified:
                 try:
                     from actions.utils.change_language_vie import check_and_change_language_to_vi
-                    check_and_change_language_to_vi(driver, uid)
+                    check_and_change_language_to_vi(driver, uid, account_lang=account_lang, task_config=task_config)
                 except Exception as e_lang:
                     print(f"[{uid}] Lỗi khi check/đổi ngôn ngữ (profile đã login): {e_lang}")
     

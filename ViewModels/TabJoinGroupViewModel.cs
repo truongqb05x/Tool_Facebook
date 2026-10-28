@@ -223,6 +223,10 @@ namespace FPlusClone.ViewModels
                 .ToList() ?? new System.Collections.Generic.List<string>();
             int totalGroups = groupList.Count > 0 ? groupList.Count : 1;
 
+            var accountLanguages = selectedTaskAccounts
+                .Where(t => t?.Account != null && !string.IsNullOrEmpty(t.Account.Uid))
+                .ToDictionary(t => t.Account.Uid, t => t.Account.Language ?? "");
+
             var fullConfig = new
             {
                 MaxThreads = MaxThreads,
@@ -230,6 +234,7 @@ namespace FPlusClone.ViewModels
                 DelayAccountMax = DelayMax,
                 GroupUids = groupList,
                 SelectedAccountsInfo = accountLines,
+                AccountLanguages = accountLanguages,
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
                 IsMobileFacebook = IsMobileFacebook,

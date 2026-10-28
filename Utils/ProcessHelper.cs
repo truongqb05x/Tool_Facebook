@@ -31,7 +31,8 @@ namespace FPlusClone.Utils
                 effectiveProxy = acc.Proxy.Trim();
             }
 
-            return $"{acc.Uid}|{acc.Password}|{acc.TwoFA}|{acc.Cookie}|{acc.Token}|{acc.Email}|{acc.PassEmail}|{effectiveProxy}";
+            string lang = acc.Language ?? string.Empty;
+            return $"{acc.Uid}|{acc.Password}|{acc.TwoFA}|{acc.Cookie}|{acc.Token}|{acc.Email}|{acc.PassEmail}|{effectiveProxy}|{lang}";
         }
 
         /// <summary>

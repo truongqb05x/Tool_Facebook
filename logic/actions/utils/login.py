@@ -6,7 +6,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.action_chains import ActionChains
 from utils.waiter import wait_for_element_with_retry
 import json, os
-from actions.utils.change_language_vie import check_and_change_language_to_vi
+from actions.utils.change_language_vie import check_and_change_language_to_vi, get_account_language
 from actions.m_facebook.login.detector import (
     check_is_wrong_credentials_modal,
 )
@@ -1071,12 +1071,16 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
             except Exception as e_mk:
                 pass  # modal không bắt buộc, bỏ qua lỗi
 
-            print(f"[{username}] Chuyển về trang chủ để kiểm tra ngôn ngữ...")
-            driver.get("https://www.facebook.com/")
-            time.sleep(random.uniform(8.0, 12.0))
+            existing_lang = get_account_language(username, driver=driver)
+            if existing_lang:
+                print(f"[{username}] Cột ngôn ngữ đã có '{existing_lang}', bỏ qua đổi/cập nhật ngôn ngữ.")
+            else:
+                print(f"[{username}] Chuyển về trang chủ để kiểm tra ngôn ngữ...")
+                driver.get("https://www.facebook.com/")
+                time.sleep(random.uniform(8.0, 12.0))
 
-            check_and_change_language_to_vi(driver, username)
-            time.sleep(random.uniform(2.0, 4.0))
+                check_and_change_language_to_vi(driver, username)
+                time.sleep(random.uniform(2.0, 4.0))
 
             return True
 
@@ -1088,9 +1092,13 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
                 time.sleep(5)
                 if not check_checkpoint(driver):
                     print(f"[{username}] ✅ Login thành công.")
-                    time.sleep(random.uniform(10.0, 15.0))
-                    check_and_change_language_to_vi(driver, username)
-                    time.sleep(10)
+                    existing_lang = get_account_language(username, driver=driver)
+                    if existing_lang:
+                        print(f"[{username}] Cột ngôn ngữ đã có '{existing_lang}', bỏ qua đổi/cập nhật ngôn ngữ.")
+                    else:
+                        time.sleep(random.uniform(10.0, 15.0))
+                        check_and_change_language_to_vi(driver, username)
+                        time.sleep(10)
                     return True
 
         print(f"[{username}] ❌ Login thất bại.")
@@ -1122,9 +1130,13 @@ def verify_and_relogin(driver, uid, cfg):
         except Exception as e:
             print(f"[{uid}] Lỗi khi lấy hoặc lưu cookie: {e}")
 
-        # Kiểm tra ngôn ngữ và cập nhật / đổi sang tiếng Việt nếu cần
+        # Kiểm tra ngôn ngữ và cập nhật / đổi sang tiếng Việt nếu cần (chỉ khi cột ngôn ngữ còn trống)
         try:
-            check_and_change_language_to_vi(driver, uid)
+            existing_lang = get_account_language(uid, driver=driver, task_config=cfg)
+            if existing_lang:
+                print(f"[{uid}] Cột ngôn ngữ đã có '{existing_lang}', bỏ qua đổi/cập nhật ngôn ngữ.")
+            else:
+                check_and_change_language_to_vi(driver, uid, task_config=cfg)
         except Exception as e:
             print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
 
@@ -1200,7 +1212,11 @@ def verify_and_relogin(driver, uid, cfg):
             if any(c['name'] == 'c_user' for c in cookies_after) and "login" not in curr_url_after and "checkpoint" not in curr_url_after:
                 res = True
                 try:
-                    check_and_change_language_to_vi(driver, uid)
+                    existing_lang = get_account_language(uid, driver=driver, task_config=cfg)
+                    if existing_lang:
+                        print(f"[{uid}] Cột ngôn ngữ đã có '{existing_lang}', bỏ qua đổi/cập nhật ngôn ngữ.")
+                    else:
+                        check_and_change_language_to_vi(driver, uid, task_config=cfg)
                 except Exception as e:
                     print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ: {e}")
             

@@ -6,23 +6,84 @@ import random
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
-def update_account_language(uid_or_username, lang_str):
-    """Cập nhật giá trị ngôn ngữ (us, vie, -) của tài khoản vào accounts.json."""
-    if not uid_or_username:
-        return
+def get_accounts_file_path():
+    """Tìm đường dẫn chính xác tới file accounts.json từ các thư mục khả dĩ."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
     candidates = [
+        "accounts.json",
         os.path.join(os.getcwd(), "accounts.json"),
         os.path.join(os.path.dirname(os.getcwd()), "accounts.json"),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "accounts.json"),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "accounts.json"),
-        "accounts.json"
+        os.path.join(base_dir, "accounts.json"),
+        os.path.join(os.path.dirname(base_dir), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(base_dir)), "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "accounts.json"),
+        os.path.join(os.getcwd(), "bin", "Debug", "net9.0-windows", "accounts.json"),
+        os.path.join(os.getcwd(), "bin", "Release", "net9.0-windows", "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "bin", "Debug", "net9.0-windows", "accounts.json"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(base_dir))), "bin", "Release", "net9.0-windows", "accounts.json"),
     ]
-    accounts_path = None
     for p in candidates:
         if os.path.exists(p):
-            accounts_path = p
-            break
+            return p
+    return None
 
+
+def get_account_language(uid_or_username, driver=None, task_config=None, explicit_lang=""):
+    """
+    Lấy giá trị cột ngôn ngữ hiện tại của tài khoản:
+    1. Ưu tiên explicit_lang được truyền trực tiếp từ UI
+    2. Lấy từ driver._account_lang nếu đã được gán
+    3. Lấy từ task_config['AccountLanguages'] nếu có
+    4. Fallback: đọc từ file accounts.json
+    Trả về chuỗi ngôn ngữ ('us', 'vie', '-', v.v.) hoặc '' nếu cột trống / chưa có.
+    """
+    if explicit_lang and str(explicit_lang).strip():
+        return str(explicit_lang).strip()
+
+    if driver and getattr(driver, "_account_lang", None):
+        d_lang = str(getattr(driver, "_account_lang", "")).strip()
+        if d_lang:
+            return d_lang
+
+    if task_config and isinstance(task_config, dict):
+        acc_langs = task_config.get("AccountLanguages", {})
+        if isinstance(acc_langs, dict):
+            target = str(uid_or_username).strip()
+            if target in acc_langs and str(acc_langs[target]).strip():
+                return str(acc_langs[target]).strip()
+
+    if not uid_or_username:
+        return ""
+    accounts_path = get_accounts_file_path()
+    if not accounts_path:
+        return ""
+    try:
+        with open(accounts_path, 'r', encoding='utf-8') as f:
+            app_data = json.load(f)
+        accounts = app_data.get("Accounts", []) if isinstance(app_data, dict) else (app_data if isinstance(app_data, list) else [])
+        target = str(uid_or_username).strip()
+        for acc in accounts:
+            if str(acc.get("Uid", "")).strip() == target or str(acc.get("UserName", "")).strip() == target:
+                lang = acc.get("Language")
+                if lang is not None:
+                    return str(lang).strip()
+                return ""
+    except Exception:
+        pass
+    return ""
+
+
+def update_account_language(uid_or_username, lang_str, driver=None):
+    """Cập nhật giá trị ngôn ngữ (us, vie, -) của tài khoản vào accounts.json và driver cache."""
+    if not uid_or_username:
+        return
+    if driver is not None:
+        try:
+            setattr(driver, "_account_lang", str(lang_str).strip())
+        except Exception:
+            pass
+
+    accounts_path = get_accounts_file_path()
     if not accounts_path:
         return
 
@@ -58,17 +119,27 @@ def update_account_language(uid_or_username, lang_str):
         except Exception as e:
             print(f"[{uid_or_username}] Lỗi khi cập nhật ngôn ngữ vào accounts.json: {e}")
 
-def check_and_change_language_to_vi(driver, username):
+def check_and_change_language_to_vi(driver, username, account_lang="", task_config=None):
     """
     Kiểm tra ngôn ngữ của tài khoản và cập nhật vào accounts.json:
-    - Nếu là tiếng Việt ('vi') -> cập nhật 'vie', không cần đổi.
-    - Nếu là tiếng Anh ('en'/'us') hoặc ngôn ngữ khác -> ghi nhận ngôn ngữ ban đầu ('us' hoặc '-'), tiến hành đổi sang Tiếng Việt:
-      + Đổi thành công: cập nhật ngôn ngữ vừa đổi là 'vie'.
-      + Đổi thất bại: cập nhật ngôn ngữ trước đó ('us' hoặc '-').
+    - Nếu cột ngôn ngữ đã có giá trị ('us', 'vie', '-', ...) -> bỏ qua hoàn toàn, không đổi hay cập nhật lại.
+    - Nếu cột ngôn ngữ còn trống:
+      + Nếu là tiếng Việt ('vi') -> cập nhật 'vie', không cần đổi.
+      + Nếu là tiếng Anh ('en'/'us') hoặc ngôn ngữ khác -> ghi nhận ngôn ngữ ban đầu ('us' hoặc '-'), tiến hành đổi sang Tiếng Việt:
+        * Đổi thành công: cập nhật ngôn ngữ vừa đổi là 'vie'.
+        * Đổi thất bại: cập nhật ngôn ngữ trước đó ('us' hoặc '-').
     """
     if not driver:
         return True
     if getattr(driver, "_lang_checked", False):
+        return True
+
+    # 1. Nếu tài khoản đã có ngôn ngữ (truyền từ UI hoặc trong accounts.json) thì bỏ qua
+    existing_lang = get_account_language(username, driver=driver, task_config=task_config, explicit_lang=account_lang)
+    if existing_lang:
+        print(f"[{username}] Cột ngôn ngữ đã có '{existing_lang}', bỏ qua kiểm tra/đổi ngôn ngữ.")
+        setattr(driver, "_lang_checked", True)
+        setattr(driver, "_account_lang", existing_lang)
         return True
 
     # 1. Kiểm tra nếu bị văng ra form đăng nhập (nhập UID / Password)
@@ -154,7 +225,7 @@ def check_and_change_language_to_vi(driver, username):
             
             if lang_code.startswith("vi"):
                 #Ngôn ngữ hiện tại đã là Tiếng Việt.
-                update_account_language(username, "vie")
+                update_account_language(username, "vie", driver=driver)
                 return True
             else:
                 initial_lang = "us" if lang_code.startswith("en") else "-"
@@ -182,12 +253,12 @@ def check_and_change_language_to_vi(driver, username):
                             lambda d: (d.execute_script("return document.documentElement.lang;") or "").strip().lower().startswith("vi")
                         )
                         # Đổi ngôn ngữ thành công!
-                        update_account_language(username, "vie")
+                        update_account_language(username, "vie", driver=driver)
                         return True
                     except Exception:
                         final_lang = driver.execute_script("return document.documentElement.lang;")
                         if final_lang and final_lang.strip().lower().startswith("vi"):
-                            update_account_language(username, "vie")
+                            update_account_language(username, "vie", driver=driver)
                             return True
                         else:
                             raise Exception("Không thể xác nhận ngôn ngữ đổi thành công.")
@@ -201,7 +272,7 @@ def check_and_change_language_to_vi(driver, username):
                         continue
                     else:
                         print(f"[{username}] ❌ Đã thử {max_retries} lần nhưng không đổi được ngôn ngữ.")
-                        update_account_language(username, initial_lang)
+                        update_account_language(username, initial_lang, driver=driver)
                         return False
                 
         except Exception as ex:
@@ -212,5 +283,5 @@ def check_and_change_language_to_vi(driver, username):
                 time.sleep(30)
             else:
                 print(f"[{username}] ❌ Thất bại hoàn toàn sau {max_retries} lần thử.")
-                update_account_language(username, initial_lang)
+                update_account_language(username, initial_lang, driver=driver)
                 return False
