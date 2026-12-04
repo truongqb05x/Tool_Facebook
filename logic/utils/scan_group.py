@@ -12,7 +12,7 @@ else:
 
 from utils.driver_utils import create_driver
 from selenium.webdriver.common.by import By
-from utils.helpers import is_logged_out
+from utils.helpers import is_logged_out, is_checkpoint
 import threading
 
 # Global cache for joined groups: {uid: [group_data, ...]}
@@ -36,6 +36,9 @@ def get_joined_groups(driver, max_scrolls=3, uid=None):
     group_data = []
 
     for attempt in range(3):
+        if is_checkpoint(driver):
+            print(f"⚠️ [Scan] Phát hiện tài khoản bị checkpoint!")
+            return "CHECKPOINT"
         if is_logged_out(driver):
             print(f"⚠️ [Scan] Phát hiện tài khoản đã bị đăng xuất!")
             return "LOGGED_OUT"
@@ -43,6 +46,12 @@ def get_joined_groups(driver, max_scrolls=3, uid=None):
         print(f"📂 [Scan] Navigating to joined groups page (Attempt {attempt+1}/3)...")
         driver.get(url)
         time.sleep(4)
+        if is_checkpoint(driver):
+            print(f"⚠️ [Scan] Phát hiện tài khoản bị checkpoint sau khi mở trang nhóm!")
+            return "CHECKPOINT"
+        if is_logged_out(driver):
+            print(f"⚠️ [Scan] Phát hiện tài khoản bị đăng xuất sau khi mở trang nhóm!")
+            return "LOGGED_OUT"
         
         # Scroll loop to load more groups
         for i in range(max_scrolls):

@@ -2,8 +2,8 @@ import time
 import random
 import os
 from utils.helpers import (
-    safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire,
-    check_and_handle_checkpoint
+    safe_url, is_checkpoint, is_soft_checkpoint, is_logged_out,
+    cleanup_seleniumwire, check_and_handle_checkpoint
 )
 from utils.driver_utils import create_driver
 from config import config
@@ -98,6 +98,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                     print(f"[{uid}] Đã join {gid}")
                     print(f"[{uid}] UI_PROGRESS_SUCCESS")
                 else:
+                    if is_checkpoint(driver):
+                        cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Join Group", task_config=task_config)
+                        if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                            return "SKIPPED_SOFT_CHECKPOINT"
+                        is_dead = True
+                        return False
                     print(f"[{uid}] ⚠️ Lỗi khi tham gia {gid}, tiến hành thử lại...")
                     # Kiểm tra xem driver còn sống không
                     try:
@@ -464,6 +470,12 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             
             # Lấy danh sách group động từ utils/scan_group.py
             scanned_groups = get_joined_groups(driver, uid=uid)
+            if scanned_groups == "CHECKPOINT" or is_checkpoint(driver):
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 1 - Quét nhóm", task_config=task_config)
+                if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                    return "SKIPPED_SOFT_CHECKPOINT"
+                is_dead = True
+                return False, is_dead, driver
             if scanned_groups == "LOGGED_OUT":
                 print(f"[{uid}]  Phát hiện tài khoản bị đăng xuất trong lúc quét nhóm! Thử đăng nhập lại...")
                 password = parts[1].strip() if len(parts) > 1 else ""
@@ -542,9 +554,19 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             print(f"[{uid}]  Không có danh sách group để chạy.")
             break
         retry_group_count = 0
+        skipped_group_count = 0
+        max_skip_attempts = max(len(g_list), 5)
         found_and_commented = False
         
         while retry_group_count < 5:
+            if is_checkpoint(driver):
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", task_config=task_config)
+                if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                    return "SKIPPED_SOFT_CHECKPOINT"
+                elif cp_status == "HARD_CHECKPOINT":
+                    is_dead = True
+                    return False, is_dead, driver
+
             # Chọn group tiếp theo từ danh sách đã shuffle (đảm bảo không trùng)
             try:
                 target_gid = next(group_iterator)
@@ -553,8 +575,17 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 break
 
             result = process_group_cycle(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
-            
-            if result == "LOGGED_OUT":
+
+            if result == "CHECKPOINT" or is_checkpoint(driver):
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", task_config=task_config)
+                if cp_status == "SKIPPED_SOFT_CHECKPOINT":
+                    return "SKIPPED_SOFT_CHECKPOINT"
+                elif cp_status == "HARD_CHECKPOINT":
+                    is_dead = True
+                    return False, is_dead, driver
+                continue
+
+            if result == "LOGGED_OUT" or (result in ("PRIVATE_GROUP", "MEMBERSHIP_MODAL", "NOT_JOINED", "SKIP_IMAGE") and is_logged_out(driver)):
                 print(f"[{uid}]  Phát hiện tài khoản bị đăng xuất khi chuẩn bị comment! Thử đăng nhập lại...")
                 password = parts[1].strip() if len(parts) > 1 else ""
                 fa2_secret = ""
@@ -596,7 +627,11 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 break # Thoát khỏi retry_group_count loop
                 
             if result in ("PRIVATE_GROUP", "MEMBERSHIP_MODAL", "NOT_JOINED", "SKIP_IMAGE"):
-                print(f"[{uid}]  Bỏ qua group này và lấy group khác mà KHÔNG bị tính là lỗi...")
+                skipped_group_count += 1
+                print(f"[{uid}]  Bỏ qua group này và lấy group khác mà KHÔNG bị tính là lỗi ({skipped_group_count}/{max_skip_attempts})...")
+                if skipped_group_count >= max_skip_attempts:
+                    print(f"[{uid}] ⚠️ Đã bỏ qua {skipped_group_count} group mà chưa comment được. Dừng tài khoản để tránh lặp vô hạn.")
+                    break
                 continue
             
             if result is True:

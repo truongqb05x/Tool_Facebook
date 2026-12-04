@@ -14,13 +14,17 @@ from utils.waiter import wait_for_element_with_retry
 from utils.locks import FILE_LOCK
 from utils.helpers import (
     type_human_like,
-    is_logged_out
+    is_logged_out,
+    is_checkpoint
 )
 from actions.utils.like_actions import random_like_post
 from .helpers import generate_auto_comment, close_obstructing_modals, check_comment_status_after_post
 from .post_parser import extract_post_info
 
 def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_config=None, comment_index=0):
+    if is_checkpoint(driver):
+        print(f"[{uid}] 🚨 Phát hiện tài khoản bị checkpoint!")
+        return "CHECKPOINT"
     if is_logged_out(driver):
         print(f"[{uid}] Phát hiện tài khoản đã bị đăng xuất!")
         return "LOGGED_OUT"
@@ -53,6 +57,13 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
         """
         driver.execute_script(script_joins)
         time.sleep(5)
+
+        if is_checkpoint(driver):
+            print(f"[{uid}] 🚨 Phát hiện checkpoint khi mở danh sách nhóm!")
+            return "CHECKPOINT"
+        if is_logged_out(driver):
+            print(f"[{uid}] Phát hiện tài khoản bị đăng xuất khi mở danh sách nhóm!")
+            return "LOGGED_OUT"
         
         group_clicked = False
         for _ in range(4): # Cuộn vài lần để load thêm nhóm
@@ -97,6 +108,12 @@ def process_group_cycle(driver, uid, group_id, is_edit_comment="yes", task_confi
                 time.sleep(4)
         
         current_url = driver.current_url
+        if is_checkpoint(driver):
+            print(f"[{uid}] 🚨 Phát hiện checkpoint khi vào nhóm!")
+            return "CHECKPOINT"
+        if is_logged_out(driver):
+            print(f"[{uid}] Phát hiện tài khoản bị đăng xuất khi vào nhóm!")
+            return "LOGGED_OUT"
         if f"facebook.com/{g_id}" in current_url and "/groups/" not in current_url:
             # Nhóm bị chặn hoặc không khả dụng
             return False
