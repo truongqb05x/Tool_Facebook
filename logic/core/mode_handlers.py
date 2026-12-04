@@ -67,7 +67,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 print(f"[{uid}] UI_PROGRESS_SUCCESS")
             else:
                 if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 4 - Keyword", is_mobile=False)
+                    check_and_handle_checkpoint(driver, uid, context="Mode 4 - Keyword")
                     return False
             
             if success_count >= max_comments: break
@@ -82,10 +82,6 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             print(f"[{uid}]  Không có danh sách nhóm để tham gia.")
             return False
         
-        is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
-        if is_mobile:
-            from actions.m_facebook.join_group import join_single_group_m
-
         idx = 0
         while idx < len(group_join_list):
             gid = group_join_list[idx].strip()
@@ -94,10 +90,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 continue
             
             try:
-                if is_mobile:
-                    success = join_single_group_m(driver, wait, uid, gid, task_config=task_config, parts=parts)
-                else:
-                    success = join_single_group(driver, wait, uid, gid)
+                success = join_single_group(driver, wait, uid, gid)
                 if success == "SKIP":
                     idx += 1
                     continue
@@ -121,15 +114,14 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                             user_data_dir=profile_path, 
                             proxy_config=proxy_config, 
                             window_pos=win_pos,
-                            user_agent=user_agent,
-                            is_mobile=is_mobile
+                            user_agent=user_agent
                         )
-                        target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
+                        target_home = "https://www.facebook.com/"
                         driver.get(target_home)
                         time.sleep(5)
                         
                         # Check checkpoint và login giống như lúc mở tab
-                        cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Sau khi khởi tạo lại driver", is_mobile=is_mobile)
+                        cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Sau khi khởi tạo lại driver")
                         if cp_status == "SKIPPED_SOFT_CHECKPOINT":
                             return "SKIPPED_SOFT_CHECKPOINT"
                         elif cp_status == "HARD_CHECKPOINT":
@@ -160,15 +152,14 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                     user_data_dir=profile_path, 
                     proxy_config=proxy_config, 
                     window_pos=win_pos,
-                    user_agent=user_agent,
-                    is_mobile=is_mobile
+                    user_agent=user_agent
                 )
-                target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
+                target_home = "https://www.facebook.com/"
                 driver.get(target_home)
                 time.sleep(5)
                 
                 # Check checkpoint và login giống như lúc mở tab
-                cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Sau khi khởi tạo lại driver (exception)", is_mobile=is_mobile)
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Mode 5 - Sau khi khởi tạo lại driver (exception)")
                 if cp_status == "SKIPPED_SOFT_CHECKPOINT":
                     return "SKIPPED_SOFT_CHECKPOINT"
                 elif cp_status == "HARD_CHECKPOINT":
@@ -260,7 +251,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                     print(f"[{uid}]  Giữ lại page '{page_id}' trong file (không xóa).")
             else:
                 if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 8 - Comment Page", is_mobile=False)
+                    check_and_handle_checkpoint(driver, uid, context="Mode 8 - Comment Page")
                     return False
                 print(f"[{uid}]  Không comment được page: {page_id}. Thử page tiếp theo.")
 
@@ -349,7 +340,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 print(f"[{uid}]  Comment thành công TTC Job: {job_id}")
             else:
                 if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 9 - TTC Job", is_mobile=False)
+                    check_and_handle_checkpoint(driver, uid, context="Mode 9 - TTC Job")
                     return False
                 print(f"[{uid}]  Không comment được TTC Job: {job_id}.")
             
@@ -430,7 +421,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
             time.sleep(random.randint(3, 5))
             
         if is_checkpoint(driver):
-            check_and_handle_checkpoint(driver, uid, context="Mode 10 - Sau khi đổi info", is_mobile=False)
+            check_and_handle_checkpoint(driver, uid, context="Mode 10 - Sau khi đổi info")
             return False
 
         if result:
@@ -440,12 +431,8 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
 
     if execution_mode == 1 and task_config:
         # print(f"[{uid}]  Sử dụng cấu hình từ UI...")
-        is_mobile = task_config.get("IsMobileFacebook", False)
         # Lấy danh sách Group ID từ CustomGroupCommentsList (logic mới)
         custom_list = task_config.get("CustomGroupCommentsList", [])
-        if is_mobile:
-            # Trên m.facebook: bỏ qua những group mang nội dung comment ảnh
-            custom_list = [c for c in custom_list if str(c.get("CommentType", "")).lower() != "image" and not c.get("ImagePath")]
         g_list = [c.get("GroupId", "").strip() for c in custom_list if c.get("GroupId", "").strip()]
         if not g_list:
             # Fallback: quét group đã tham gia nếu không có custom list
@@ -565,12 +552,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 print(f"[{uid}]  Đã thử hết toàn bộ danh sách group.")
                 break
 
-            is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
-            if is_mobile:
-                from actions.m_facebook.comment_group.core import process_group_cycle_m
-                result = process_group_cycle_m(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
-            else:
-                result = process_group_cycle(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
+            result = process_group_cycle(driver, uid, target_gid, is_edit_comment, task_config=task_config, comment_index=success_count)
             
             if result == "LOGGED_OUT":
                 print(f"[{uid}]  Phát hiện tài khoản bị đăng xuất khi chuẩn bị comment! Thử đăng nhập lại...")
@@ -627,7 +609,7 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 break
             else:
                 if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", is_mobile=is_mobile, task_config=task_config)
+                    check_and_handle_checkpoint(driver, uid, context="Mode 1 - Comment Group", task_config=task_config)
                     is_dead = True
                     return False, is_dead, driver
                 retry_group_count += 1

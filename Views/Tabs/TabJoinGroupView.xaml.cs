@@ -11,31 +11,6 @@ namespace FPlusClone.Views.Tabs
             InitializeComponent();
         }
 
-        private void ChkWwwFb_Click(object sender, RoutedEventArgs e)
-        {
-            if (chkWwwFb.IsChecked == true)
-            {
-                chkMobileFb.IsChecked = false;
-            }
-            else
-            {
-                chkWwwFb.IsChecked = true;
-            }
-        }
-
-        private void ChkMobileFb_Click(object sender, RoutedEventArgs e)
-        {
-            if (chkMobileFb.IsChecked == true)
-            {
-                chkWwwFb.IsChecked = false;
-            }
-            else
-            {
-                chkWwwFb.IsChecked = true;
-                chkMobileFb.IsChecked = false;
-            }
-        }
-
         private void BtnStop_Click(object sender, RoutedEventArgs e)
         {
             if (MessageBox.Show("Bạn có chắc chắn muốn dừng tiến trình?", "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)

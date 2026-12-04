@@ -1,11 +1,17 @@
-import time
-import random
-import requests
+import base64
 import json
 import os
-import shutil
+import random
+import requests
+import select
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
 
-from seleniumwire import webdriver
+from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
@@ -28,34 +34,28 @@ def resolve_resource_path(filename):
 
 MAX_RETRY = 5
 UA_FILE = resolve_resource_path("useragent.txt")
-UA_MOBILE_FILE = resolve_resource_path("useragent_mobie.txt")
 DEFAULT_DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 
-def load_user_agents(is_mobile=False):
+def load_user_agents():
     uas = []
-    target_file = UA_MOBILE_FILE if is_mobile else UA_FILE
     try:
-        if os.path.exists(target_file):
-            with open(target_file, "r", encoding="utf-8") as f:
+        if os.path.exists(UA_FILE):
+            with open(UA_FILE, "r", encoding="utf-8") as f:
                 for line in f:
                     ua = line.strip()
                     if ua:
                         uas.append(ua)
         elif getattr(config, 'RESOURCE_LOGGING', True):
-            pass # print(f"⚠️ Không tìm thấy {target_file}")
+            pass # print(f"⚠️ Không tìm thấy {UA_FILE}")
     except Exception as e:
         if getattr(config, 'RESOURCE_LOGGING', True):
-            pass # print(f"⚠️ Lỗi đọc {target_file}: {e}")
-            
+            pass # print(f"⚠️ Lỗi đọc {UA_FILE}: {e}")
+
     # Mặc định an toàn cho www: nếu danh sách trống thì dùng Desktop UA chuẩn
-    if not is_mobile and not uas:
+    if not uas:
         uas = [DEFAULT_DESKTOP_UA]
     return uas
-
-
-def load_mobile_user_agents():
-    return load_user_agents(is_mobile=True)
 
 
 def get_random_ua(uas):
@@ -112,27 +112,6 @@ def is_image_disabled(disable_image_param=None):
     return False
 
 
-def _enable_developer_mode_in_profile(user_data_dir):
-    """Bật developer mode trong Chrome Preferences để Chrome chấp nhận unpacked extension.
-    Phải gọi TRƯỚC khi khởi động driver.
-    """
-    if not user_data_dir:
-        return
-    prefs_path = os.path.join(user_data_dir, "Default", "Preferences")
-    if not os.path.exists(prefs_path):
-        return
-    try:
-        with open(prefs_path, "r", encoding="utf-8") as f:
-            prefs = json.load(f)
-        ext_ui = prefs.setdefault("extensions", {}).setdefault("ui", {})
-        if not ext_ui.get("developer_mode", False):
-            ext_ui["developer_mode"] = True
-            with open(prefs_path, "w", encoding="utf-8") as f:
-                json.dump(prefs, f, separators=(",", ":"))
-    except Exception:
-        pass
-
-
 def _clean_stale_lock_files(user_data_dir):
     """Xóa các file lock hoặc DevToolsActivePort cũ có thể khiến ChromeDriver báo Chrome crashed."""
     if not user_data_dir or not os.path.exists(user_data_dir):
@@ -146,147 +125,29 @@ def _clean_stale_lock_files(user_data_dir):
                 pass
 
 
-def _find_system_chrome():
-    """Kiểm tra xem Google Chrome có được cài đặt sẵn trên máy không."""
-    candidates = [
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return c
-    return shutil.which("chrome") or shutil.which("google-chrome")
-
-
-def _sanitize_profile_for_downgrade(user_data_dir, using_portable_141=False):
-    """
-    Nếu người dùng bắt buộc dùng Chrome 141 portable nhưng profile từng mở ở phiên bản cao hơn (Chrome 155+),
-    dọn dẹp cache không tương thích để tránh crash.
-    Nếu đang dùng Chrome hệ thống thì bỏ qua hoàn toàn để giữ nguyên dữ liệu đăng nhập.
-    """
-    if not using_portable_141 or not user_data_dir or not os.path.exists(user_data_dir):
-        return
-    last_ver_file = os.path.join(user_data_dir, "Last Version")
-    if os.path.exists(last_ver_file):
-        try:
-            with open(last_ver_file, "r", encoding="utf-8", errors="ignore") as f:
-                last_ver_str = f.read().strip()
-            major_ver = int(last_ver_str.split(".")[0]) if "." in last_ver_str else 0
-            if major_ver > 141:
-                default_dir = os.path.join(user_data_dir, "Default")
-                if os.path.exists(default_dir):
-                    conflict_items = [
-                        "Affiliation Database", "Affiliation Database-journal",
-                        "Account Web Data", "Account Web Data-journal",
-                        "Web Data", "Web Data-journal",
-                        "History", "History-journal",
-                        "Login Data", "Login Data-journal",
-                        "Top Sites", "Top Sites-journal",
-                        "Favicons", "Favicons-journal",
-                        "Shortcuts", "Shortcuts-journal",
-                        "DawnGraphiteCache", "DawnWebGPUCache", "GPUCache"
-                    ]
-                    for item in conflict_items:
-                        p = os.path.join(default_dir, item)
-                        if os.path.exists(p):
-                            try:
-                                if os.path.isdir(p):
-                                    shutil.rmtree(p, ignore_errors=True)
-                                else:
-                                    os.remove(p)
-                            except Exception:
-                                pass
-                with open(last_ver_file, "w", encoding="utf-8") as f:
-                    f.write("141.0.7390.122")
-        except Exception:
-            pass
-
-
-
-def _resolve_resource_path(relative_or_abs_path):
-    """Tìm đường dẫn tệp tài nguyên, hỗ trợ cả đường dẫn tương đối và tuyệt đối."""
-    if not relative_or_abs_path:
-        return None
-    if os.path.isabs(relative_or_abs_path) and os.path.exists(relative_or_abs_path):
-        return os.path.abspath(relative_or_abs_path)
-    base_proj_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    tool_root = os.path.dirname(base_proj_dir)
-    candidates = [
-        os.path.join(base_proj_dir, relative_or_abs_path),
-        os.path.join(os.getcwd(), relative_or_abs_path),
-        os.path.join(tool_root, relative_or_abs_path),
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return os.path.abspath(c)
-    return None
-
-
-def _find_extension_paths(base_proj_dir):
-    """Tìm đường dẫn unpacked extension và .crx file."""
-    ext_unpacked_candidates = [
-        r"D:\facebook\Tools\Tool_Facebook\Logic\extensions\omocaptcha",
-        os.path.join(base_proj_dir, "extensions", "omocaptcha"),
-        os.path.join(os.getcwd(), "Logic", "extensions", "omocaptcha"),
-        os.path.join(os.getcwd(), "extensions", "omocaptcha"),
-    ]
-    crx_candidates = [
-        r"D:\facebook\Tools\Tool_Facebook\Logic\extensions\omocaptcha.crx",
-        os.path.join(base_proj_dir, "extensions", "omocaptcha.crx"),
-        os.path.join(os.getcwd(), "Logic", "extensions", "omocaptcha.crx"),
-        os.path.join(os.getcwd(), "extensions", "omocaptcha.crx"),
-    ]
-    unpacked = None
-    for ep in ext_unpacked_candidates:
-        if os.path.exists(ep) and os.path.exists(os.path.join(ep, "manifest.json")):
-            unpacked = os.path.abspath(ep)
-            break
-    crx = None
-    for cp in crx_candidates:
-        if os.path.exists(cp):
-            crx = os.path.abspath(cp)
-            break
-    return unpacked, crx
-
-
-def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
+def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, disable_image=None):
     chrome_options = Options()
-    
-    # Cấu hình Chrome Binary:
-    # 1. Nếu config chỉ định CHROME_BINARY_PATH -> dùng cấu hình đó
-    # 2. Nếu config là None -> kiểm tra Chrome hệ thống. Nếu có Chrome hệ thống -> để None (dùng hệ thống)
-    # 3. Nếu không có Chrome hệ thống -> fallback sang portable Chrome 141 trong resources/chrome_141
-    chrome_bin_cfg = getattr(config, 'CHROME_BINARY_PATH', None)
-    resolved_bin = _resolve_resource_path(chrome_bin_cfg) if chrome_bin_cfg else None
-    if not resolved_bin and not _find_system_chrome():
-        portable_chrome = _resolve_resource_path("resources/chrome_141/chrome-win64/chrome.exe")
-        if portable_chrome and os.path.exists(portable_chrome):
-            resolved_bin = portable_chrome
-
-    if resolved_bin:
-        chrome_options.binary_location = resolved_bin
-
-    is_using_portable_141 = bool(resolved_bin and "chrome_141" in str(resolved_bin).lower())
 
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
     chrome_options.add_argument("--disable-gpu")
-    chrome_options.add_argument("--disable-software-rasterizer")
     chrome_options.add_argument("--disable-logging")
     chrome_options.add_argument("--log-level=3")
     chrome_options.add_argument("--silent")
     chrome_options.add_argument("--disable-crash-reporter")
     chrome_options.add_argument("--disable-in-process-stack-traces")
     chrome_options.add_argument("--output=/dev/null")
+    chrome_options.add_argument("--remote-allow-origins=*")
+    chrome_options.add_argument("--disable-features=RendererCodeIntegrity,IsolateOrigins,site-per-process")
+    chrome_options.add_argument("--disable-site-isolation-trials")
+    chrome_options.add_argument("--disable-renderer-backgrounding")
+    chrome_options.add_argument("--disable-backgrounding-occluded-windows")
+    chrome_options.add_argument("--js-flags=--max-old-space-size=512")
     
     if user_data_dir:
         _clean_stale_lock_files(user_data_dir)
-        _sanitize_profile_for_downgrade(user_data_dir, using_portable_141=is_using_portable_141)
         chrome_options.add_argument(f"--user-data-dir={user_data_dir}")
         chrome_options.add_argument("--profile-directory=Default")
-        # Bật developer mode trong profile để Chrome chấp nhận --load-extension
-        _enable_developer_mode_in_profile(user_data_dir)
 
     chrome_options.page_load_strategy = "eager"
     chrome_options.add_argument("--disable-blink-features=AutomationControlled")
@@ -300,27 +161,12 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
     else:
         chrome_options.add_argument("--start-maximized")
 
-    # ===== NẠP EXTENSION OMOCAPTCHA =====
-    # Dùng --load-extension với thư mục unpacked — cách duy nhất đảm bảo extension chạy
-    # LUẦU Ý: add_extension() với .crx không có signature sẽ bị Chrome unpack nhưng không activate
-    base_proj_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    unpacked_path, _ = _find_extension_paths(base_proj_dir)
-    if unpacked_path:
-        chrome_options.add_argument(f"--load-extension={unpacked_path}")
-
     # ===== USER AGENT =====
     if user_agent:
         chrome_options.add_argument(f"--user-agent={user_agent}")
-    elif is_mobile:
-        # Khi chọn mobile (m) mà chưa có UA cụ thể -> lấy từ useragent_mobie.txt
-        uas = load_user_agents(is_mobile=True)
-        if uas:
-            ua = get_random_ua(uas)
-            if ua:
-                chrome_options.add_argument(f"--user-agent={ua}")
     else:
         # MẶC ĐỊNH CHO WWW (Desktop UA)
-        uas = load_user_agents(is_mobile=False)
+        uas = load_user_agents()
         ua = get_random_ua(uas) if uas else DEFAULT_DESKTOP_UA
         if ua:
             chrome_options.add_argument(f"--user-agent={ua}")
@@ -333,9 +179,6 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
     else:
         images_val = 1 # 1: Allow
 
-    # QUAN TRỌNG: loại bỏ --enable-automation để Chrome không ngầm tắt extensions
-    # ChromeDriver tự động thêm --enable-automation, flag này trigger --disable-extensions bên trong Chrome
-    # Dẫn đến --load-extension và add_extension() đều bị bỏ qua hoàn toàn
     chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
     chrome_options.add_experimental_option("useAutomationExtension", False)
 
@@ -348,93 +191,281 @@ def build_chrome_options(user_data_dir=None, window_pos=None, user_agent=None, i
 
     return chrome_options
 
-import threading
+def _enable_no_window_subprocess():
+    """Đảm bảo mọi tiến trình con (webdriver_manager, selenium-manager, chromedriver) không mở cửa sổ CMD trên Windows."""
+    if sys.platform != "win32":
+        return
+    if getattr(subprocess.Popen, "_fb_no_window_patched", False):
+        return
+    orig_init = subprocess.Popen.__init__
+    create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    create_new_console = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+    detached_process = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+
+    def _patched_init(self, *args, **kwargs):
+        if len(args) <= 13:
+            flags = kwargs.get("creationflags", 0) or 0
+            if not (flags & (create_new_console | detached_process | create_no_window)):
+                kwargs["creationflags"] = flags | create_no_window
+        return orig_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _patched_init
+    subprocess.Popen._fb_no_window_patched = True
+
+
+_enable_no_window_subprocess()
+
 _driver_path_lock = threading.Lock()
 _resolved_driver_path = None
+_driver_resolve_attempted = False
+
+
+def _resolve_driver_with_selenium_manager():
+    """Fallback dùng Selenium Manager (tương thích cả Selenium 4.15 và 4.20+) để chỉ chạy 1 lần dưới lock."""
+    try:
+        from selenium.webdriver.common.selenium_manager import SeleniumManager
+        sm = SeleniumManager()
+        if hasattr(sm, "binary_paths"):
+            res = sm.binary_paths(["--browser", "chrome"])
+            path = (res or {}).get("driver_path")
+            if path and os.path.exists(path):
+                return path
+        elif hasattr(sm, "driver_location"):
+            path = sm.driver_location(Options())
+            if path and os.path.exists(path):
+                return path
+    except Exception:
+        pass
+    return None
+
 
 def get_service():
-    """Lấy Service object, ưu tiên path thủ công từ config nếu có. Có lock để tránh lỗi khi multi-thread."""
-    global _resolved_driver_path
-    
-    manual_path = getattr(config, 'CHROMEDRIVER_PATH', None)
-    resolved_driver = _resolve_resource_path(manual_path) if manual_path else None
+    """Tự động tải và sử dụng ChromeDriver phù hợp với phiên bản Chrome trên máy. Có lock để tránh lỗi khi multi-thread."""
+    global _resolved_driver_path, _driver_resolve_attempted
 
-    # Nếu không cấu hình CHROMEDRIVER_PATH và máy chưa có Chrome hệ thống -> fallback sang portable chromedriver 141
-    if not resolved_driver and not _find_system_chrome():
-        portable_driver = _resolve_resource_path("resources/chrome_141/chromedriver-win64/chromedriver.exe")
-        if portable_driver and os.path.exists(portable_driver):
-            resolved_driver = portable_driver
+    _enable_no_window_subprocess()
 
-    if resolved_driver:
-        svc = Service(executable_path=resolved_driver)
-    else:
-        with _driver_path_lock:
-            if _resolved_driver_path is None:
-                _resolved_driver_path = ChromeDriverManager().install()
+    with _driver_path_lock:
+        if not _driver_resolve_attempted:
+            _driver_resolve_attempted = True
+            try:
+                path = ChromeDriverManager().install()
+                # Fix lỗi webdriver_manager trả về file không phải .exe (như THIRD_PARTY_NOTICES.chromedriver)
+                if path:
+                    if not path.lower().endswith(".exe"):
+                        dir_name = os.path.dirname(path) if os.path.isfile(path) else path
+                        candidate = os.path.join(dir_name, "chromedriver.exe")
+                        if os.path.exists(candidate):
+                            path = candidate
+                        else:
+                            for root, _, files in os.walk(dir_name):
+                                if "chromedriver.exe" in files:
+                                    path = os.path.join(root, "chromedriver.exe")
+                                    break
+                    # Kiểm tra file tồn tại và dung lượng > 0
+                    if os.path.exists(path) and path.lower().endswith(".exe") and os.path.getsize(path) > 0:
+                        _resolved_driver_path = path
+                    else:
+                        _resolved_driver_path = None
+            except Exception:
+                _resolved_driver_path = None
+
+            if not _resolved_driver_path:
+                _resolved_driver_path = _resolve_driver_with_selenium_manager()
+
+    if _resolved_driver_path and os.path.exists(_resolved_driver_path):
         svc = Service(executable_path=_resolved_driver_path)
+    else:
+        # Fallback sang Selenium Manager mặc định của Selenium 4.x (tự tải ChromeDriver/Chrome phù hợp)
+        svc = Service()
 
     # Fix GetHandleVerifier crash: ChromeDriver không inherit pipe handles từ WPF
     try:
-        import subprocess as _sp
-        svc.creation_flags = _sp.CREATE_NO_WINDOW
+        svc.creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     except Exception:
         pass
 
     return svc
 
-def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None, is_mobile=False, disable_image=None):
+class _ProxyAuthHandler(socketserver.BaseRequestHandler):
+    """Forward TCP/HTTP CONNECT qua proxy có user/pass mà không giải mã SSL."""
+
+    @staticmethod
+    def _recv_until_double_crlf(sock, max_bytes=65536):
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+            if len(buf) > max_bytes:
+                break
+        if b"\r\n\r\n" in buf:
+            idx = buf.index(b"\r\n\r\n") + 4
+            return buf[:idx], buf[idx:]
+        return buf, b""
+
+    @staticmethod
+    def _relay(client_sock, upstream_sock):
+        sockets = [client_sock, upstream_sock]
+        while True:
+            readable, _, _ = select.select(sockets, [], [], 60)
+            if not readable:
+                break
+            for s in readable:
+                data = s.recv(65536)
+                if not data:
+                    return
+                target = upstream_sock if s is client_sock else client_sock
+                target.sendall(data)
+
+    def handle(self):
+        client_sock = self.request
+        upstream_sock = None
+        try:
+            client_sock.settimeout(20)
+            head, rest = self._recv_until_double_crlf(client_sock)
+            if not head:
+                return
+
+            lines = head.split(b"\r\n")
+            request_line = lines[0]
+            method = request_line.split(b" ", 1)[0].upper()
+            is_connect = (method == b"CONNECT")
+
+            filtered_headers = []
+            for h in lines[1:]:
+                if not h:
+                    continue
+                low = h.lower()
+                if low.startswith(b"proxy-authorization:"):
+                    continue
+                if not is_connect and (low.startswith(b"proxy-connection:") or low.startswith(b"connection:")):
+                    continue
+                filtered_headers.append(h)
+
+            filtered_headers.append(f"Proxy-Authorization: Basic {self.server.auth_b64}".encode("ascii"))
+            if not is_connect:
+                filtered_headers.append(b"Proxy-Connection: close")
+                filtered_headers.append(b"Connection: close")
+
+            out_head = b"\r\n".join([request_line] + filtered_headers) + b"\r\n\r\n"
+
+            upstream_sock = socket.create_connection((self.server.upstream_host, self.server.upstream_port), timeout=20)
+            upstream_sock.settimeout(20)
+            upstream_sock.sendall(out_head)
+            if rest:
+                upstream_sock.sendall(rest)
+
+            if is_connect:
+                resp_head, resp_rest = self._recv_until_double_crlf(upstream_sock)
+                if not resp_head:
+                    return
+                client_sock.sendall(resp_head)
+                if resp_rest:
+                    client_sock.sendall(resp_rest)
+                status_parts = resp_head.split(b"\r\n", 1)[0].split()
+                if len(status_parts) < 2 or status_parts[1] != b"200":
+                    return
+
+            client_sock.settimeout(None)
+            upstream_sock.settimeout(None)
+            self._relay(client_sock, upstream_sock)
+        except Exception:
+            pass
+        finally:
+            for s in (upstream_sock, client_sock):
+                if s is not None:
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+
+
+class _ProxyAuthTunnelServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, upstream_host, upstream_port, username, password):
+        self.upstream_host = str(upstream_host).strip()
+        self.upstream_port = int(upstream_port)
+        token = f"{username}:{password}".encode("utf-8")
+        self.auth_b64 = base64.b64encode(token).decode("ascii")
+        super().__init__(("127.0.0.1", 0), _ProxyAuthHandler)
+        self.port = self.server_address[1]
+        self._thread = threading.Thread(target=self.serve_forever, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        try:
+            self.shutdown()
+        except Exception:
+            pass
+        try:
+            self.server_close()
+        except Exception:
+            pass
+
+
+def create_driver(user_data_dir=None, proxy_config=None, window_pos=None, user_agent=None, disable_image=None):
     """
     Tạo driver với proxy, window pos và user_agent cụ thể.
     proxy_config là dict: {"host":..., "port":..., "user":..., "pass":...}
-    Nếu is_mobile=True và không truyền user_agent thì tự động lấy từ useragent_mobie.txt.
     disable_image=True/False (nếu None sẽ tự phát hiện từ config/settings.json).
     """
-    
+
     if proxy_config == "DIRECT" or not proxy_config:
         proxy_config = None
 
-    seleniumwire_options = None
-    if proxy_config:
-        seleniumwire_options = {
-            "proxy": {
-                "http": f"http://{proxy_config['user']}:{proxy_config['pass']}@{proxy_config['host']}:{proxy_config['port']}",
-                "https": f"http://{proxy_config['user']}:{proxy_config['pass']}@{proxy_config['host']}:{proxy_config['port']}",
-            },
-            "verify_ssl": False,
-            "connection_timeout": 20,
-            "request_timeout": 20
-        }
-    
+    proxy_tunnel = None
     try:
         service = get_service()
-        options = build_chrome_options(user_data_dir, window_pos, user_agent, is_mobile=is_mobile, disable_image=disable_image)
-        
-        if seleniumwire_options:
-            driver = webdriver.Chrome(
-                service=service,
-                seleniumwire_options=seleniumwire_options,
-                options=options
-            )
-        else:
-            driver = webdriver.Chrome(
-                service=service,
-                options=options
-            )
-            
+        options = build_chrome_options(user_data_dir, window_pos, user_agent, disable_image=disable_image)
+
+        if proxy_config and proxy_config.get("host") and proxy_config.get("port"):
+            host = str(proxy_config["host"]).strip()
+            port = int(proxy_config["port"])
+            user = str(proxy_config.get("user") or "").strip()
+            pwd = str(proxy_config.get("pass") or "").strip()
+
+            if user and pwd:
+                proxy_tunnel = _ProxyAuthTunnelServer(host, port, user, pwd)
+                options.add_argument(f"--proxy-server=http://127.0.0.1:{proxy_tunnel.port}")
+            else:
+                options.add_argument(f"--proxy-server=http://{host}:{port}")
+
+        driver = webdriver.Chrome(
+            service=service,
+            options=options
+        )
+
+        if proxy_tunnel is not None:
+            orig_quit = driver.quit
+            def _quit_with_tunnel():
+                try:
+                    orig_quit()
+                finally:
+                    proxy_tunnel.stop()
+            driver.quit = _quit_with_tunnel
+            setattr(driver, "_proxy_tunnel", proxy_tunnel)
+
         driver.set_page_load_timeout(45)
         wait = WebDriverWait(driver, 20)
         return driver, wait, proxy_config
-        
+
     except OSError as e:
+        if proxy_tunnel is not None:
+            proxy_tunnel.stop()
         if "193" in str(e):
             print("\n" + "!"*50)
             print("❌ LỖI [WinError 193]: %1 is not a valid Win32 application")
             print("👉 Nguyên nhân: Bản Chromedriver tự động tải về không khớp kiến trúc VPS (32/64 bit).")
-            print("👉 Cách xử lý: Tải Chromedriver thủ công fit với bản Chrome trên VPS,")
-            print("   sau đó copy đường dẫn vào CHROMEDRIVER_PATH trong config/config.py")
+            print("👉 Cách xử lý: Tải Chromedriver thủ công fit với bản Chrome trên VPS.")
             print("!"*50 + "\n")
         raise e
     except Exception as e:
+        if proxy_tunnel is not None:
+            proxy_tunnel.stop()
         try:
             print(f"[ERROR] Lỗi khởi tạo driver: {e}")
         except Exception:

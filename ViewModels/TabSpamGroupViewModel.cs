@@ -113,37 +113,6 @@ namespace FPlusClone.ViewModels
             set { if (_resetDcomAfter != value) { _resetDcomAfter = value; OnPropertyChanged(); } }
         }
 
-        private bool _isMobileFacebook;
-        public bool IsMobileFacebook
-        {
-            get => _isMobileFacebook;
-            set
-            {
-                if (_isMobileFacebook != value)
-                {
-                    _isMobileFacebook = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(IsWwwFacebook));
-                }
-            }
-        }
-
-        public bool IsWwwFacebook
-        {
-            get => !_isMobileFacebook;
-            set
-            {
-                if (value)
-                {
-                    IsMobileFacebook = false;
-                }
-                else
-                {
-                    IsMobileFacebook = true;
-                }
-            }
-        }
-
         public ICommand StartTaskCommand { get; }
         public ICommand StopTaskCommand { get; }
         public ICommand OpenSettingsCommand { get; }
@@ -236,8 +205,7 @@ namespace FPlusClone.ViewModels
                 { "ResetDcomAfter", ResetDcomAfter },
                 { "IsCheckApproval", IsCheckApproval },
                 { "IsStopOnCheckpoint", IsStopOnCheckpoint },
-                { "StopOnCheckpointCount", StopOnCheckpointCount },
-                { "IsMobileFacebook", IsMobileFacebook }
+                { "StopOnCheckpointCount", StopOnCheckpointCount }
             };
             string json = System.Text.Json.JsonSerializer.Serialize(config);
             System.IO.File.WriteAllText("spam_group_ui_settings.json", json);
@@ -271,7 +239,6 @@ namespace FPlusClone.ViewModels
                         IsCheckApproval = true; // Mặc định luôn bật check phê duyệt
                         if (config.TryGetValue("IsStopOnCheckpoint", out v)) IsStopOnCheckpoint = v.GetBoolean();
                         if (config.TryGetValue("StopOnCheckpointCount", out v)) StopOnCheckpointCount = v.GetInt32();
-                        if (config.TryGetValue("IsMobileFacebook", out v)) IsMobileFacebook = v.GetBoolean();
                     }
                 }
             }
@@ -405,7 +372,6 @@ namespace FPlusClone.ViewModels
                 // Reset DCOM
                 IsResetDcom = IsResetDcom,
                 ResetDcomAfter = ResetDcomAfter,
-                IsMobileFacebook = IsMobileFacebook,
                 IsCheckApproval = IsCheckApproval,
                 IsStopOnCheckpoint = IsStopOnCheckpoint,
                 StopOnCheckpointCount = StopOnCheckpointCount

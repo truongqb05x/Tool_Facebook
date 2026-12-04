@@ -7,9 +7,67 @@ from selenium.webdriver.common.action_chains import ActionChains
 from utils.waiter import wait_for_element_with_retry
 import json, os
 from actions.utils.change_language_vie import check_and_change_language_to_vi, get_account_language
-from actions.m_facebook.login.detector import (
-    check_is_wrong_credentials_modal,
-)
+
+
+def check_is_wrong_credentials_modal(driver):
+    """
+    Kiểm tra modal báo sai thông tin đăng nhập / sai mật khẩu / bị chặn đăng nhập (Tiếng Anh, Tiếng Việt).
+    """
+    try:
+        err_keywords = [
+            "incorrect password", "wrong password", "wrong credentials",
+            "invalid username or password", "incorrect username or password", "wrong username or password",
+            "we can help you log in to your account if you've forgotten your password",
+            "forgotten password", "forgot password",
+            "sai mật khẩu", "mật khẩu không đúng", "mật khẩu không chính xác",
+            "mật khẩu bạn nhập không chính xác", "thông tin đăng nhập không chính xác",
+            "tên người dùng hoặc mật khẩu không đúng", "sai tên đăng nhập hoặc mật khẩu"
+        ]
+        exclude_keywords = [
+            "unexpected error", "connection error", "network error",
+            "try again later", "please try again", "something went wrong",
+            "lỗi kết nối", "lỗi không mong đợi", "thử lại sau", "đã xảy ra lỗi"
+        ]
+
+        containers = driver.find_elements(
+            By.XPATH,
+            "//*[@role='dialog'][.//*[@role='heading']] | "
+            "//*[@role='dialog'][@aria-label] | "
+            "//*[@aria-label='Incorrect password' or @aria-label='Sai mật khẩu' or @aria-label='Wrong credentials']"
+        )
+        for c in containers:
+            try:
+                if not c.is_displayed():
+                    continue
+                text = c.text.strip()
+                aria = c.get_attribute("aria-label") or ""
+                combined = f"{aria} {text}".strip().lower()
+                if any(excl in combined for excl in exclude_keywords):
+                    continue
+                if any(k in combined for k in err_keywords):
+                    return (c.text or aria).replace("\n", " | ")
+            except Exception:
+                pass
+
+        headings = driver.find_elements(
+            By.XPATH,
+            "//*[@role='heading'][translate(text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'incorrect password' or contains(text(), 'Sai mật khẩu')] | "
+            "//*[@aria-label='Incorrect password' or @aria-label='Sai mật khẩu' or @aria-label='Wrong credentials']"
+        )
+        for h in headings:
+            try:
+                if h.is_displayed():
+                    return h.text.strip() or h.get_attribute("aria-label") or "Incorrect password"
+            except Exception:
+                pass
+
+        ps = (driver.page_source or "").lower()
+        for phrase in ["incorrect password", "wrong credentials", "sai mật khẩu", "mật khẩu không chính xác", "mật khẩu không đúng"]:
+            if phrase in ps:
+                return phrase.title()
+    except Exception:
+        pass
+    return None
 from utils.funcapcha import (
     solve_facebook_funcaptcha,
     is_facebook_security_checkpoint,
@@ -854,7 +912,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
                             # Bắt buộc đặt lại Desktop UA cho tab mới vì CDP setUserAgentOverride chỉ có hiệu lực trên từng tab riêng biệt
                             try:
                                 from utils.driver_utils import DEFAULT_DESKTOP_UA, load_user_agents
-                                desktop_uas = load_user_agents(is_mobile=False)
+                                desktop_uas = load_user_agents()
                                 desktop_ua = desktop_uas[0] if desktop_uas else DEFAULT_DESKTOP_UA
                                 driver.execute_cdp_cmd('Network.setUserAgentOverride', {"userAgent": desktop_ua})
                                 print(f"[Thread-{flow_type}] [{username}] 🌐 Đã đặt User-Agent Chrome WWW cho tab mới: {desktop_ua[:50]}...")

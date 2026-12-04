@@ -1221,9 +1221,8 @@ namespace FPlusClone.ViewModels
                     IsResetDcom = false,
                     ResetDcomAfter = 2,
                     MaxThreads = selected.Count > 0 ? selected.Count : 3,
-                    IsMobileFacebook = (viewMode == "m"),
-                    LoginMode = viewMode,
-                    ViewMode = viewMode
+                    LoginMode = "www",
+                    ViewMode = "www"
                 };
                 string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
                 string configPath = Path.Combine(logicDir, "view_chrome_config.json");
@@ -1267,7 +1266,6 @@ namespace FPlusClone.ViewModels
                 IsLoading = true;
                 ProgressTotal = selected.Count;
                 ProgressCurrent = selected.Count > 0 ? 1 : 0;
-                string modeDesc = runMode == "m" ? "m.facebook.com (Mobile)" : "www.facebook.com (Desktop)";
                 ProgressMessage = $"Đang đăng nhập...";
 
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1325,8 +1323,7 @@ namespace FPlusClone.ViewModels
                     IsResetDcom = isResetDcom,
                     ResetDcomAfter = resetDcomAfter,
                     MaxThreads = threads,
-                    LoginMode = runMode,
-                    IsMobileFacebook = (runMode == "m"),
+                    LoginMode = "www",
                     LoginMethod = 0
                 };
                 string jsonConfig = System.Text.Json.JsonSerializer.Serialize(fullConfig);
@@ -1426,7 +1423,7 @@ namespace FPlusClone.ViewModels
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
 
-                Log($"System: Đã khởi chạy tiến trình Login with User|Pass ({modeDesc}, {threads} luồng) cho {selected.Count} tài khoản.");
+                Log($"System: Đã khởi chạy tiến trình Login with User|Pass (www.facebook.com, {threads} luồng) cho {selected.Count} tài khoản.");
             }
             catch (Exception ex)
             {

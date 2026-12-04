@@ -21,7 +21,6 @@ def inspect():
     
     driver, wait, _ = create_driver(
         user_data_dir=r"d:\facebook\Tools\Tool_Facebook\profiles\100081142185359",
-        is_mobile=True,
         window_pos=(0, 0, 500, 700)
     )
     

@@ -389,10 +389,8 @@ def run_cli():
             sys.exit(0)
 
         elif choice in ("11", "login_user_pass"):
-            # LOGIN WITH USER|PASS MODE (m or www)
-            login_mode = "m"
+            # LOGIN WITH USER|PASS MODE (www)
             if task_config:
-                login_mode = task_config.get("LoginMode", "m")
                 current_cookies = task_config.get("SelectedAccountsInfo", [])
             else:
                 current_cookies = read_file(config.COOKIE_FILE)
@@ -402,7 +400,7 @@ def run_cli():
                 sys.exit(0)
 
             total_accounts = len(current_cookies)
-            print(f" BẮT ĐẦU LOGIN USER|PASS: {total_accounts} tài khoản ({login_mode.upper()} mode, {max_threads} luồng)")
+            print(f" BẮT ĐẦU LOGIN USER|PASS: {total_accounts} tài khoản (WWW mode, {max_threads} luồng)")
 
             started_count = 0
             completed_count = 0

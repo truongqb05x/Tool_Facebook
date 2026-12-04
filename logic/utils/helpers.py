@@ -109,6 +109,84 @@ def is_checkpoint(driver):
     return False
 
 
+def _click_element_reliably(driver, btn):
+    """Bấm nút trên modal/checkpoint (hỗ trợ cả JS click và Selenium click)."""
+    if not btn:
+        return False
+    try:
+        driver.execute_script("arguments[0].scrollIntoView({behavior: 'instant', block: 'center'});", btn)
+    except Exception:
+        pass
+    try:
+        driver.execute_script("arguments[0].click();", btn)
+        return True
+    except Exception:
+        pass
+    try:
+        btn.click()
+        return True
+    except Exception:
+        return False
+
+
+def handle_save_device_flow(driver, uid="", flow_type="0"):
+    """
+    Xử lý màn hình save-device / cảnh báo hành vi tự động (checkpoint 601051028565049) trên www.facebook.com.
+    """
+    try:
+        curr_url = (driver.current_url or "").lower()
+        is_save_device = "save-device" in curr_url or "save_device" in curr_url
+        is_automated_cp = any(k in curr_url for k in ("601051028565049", "checkpoint", "automated", "suspect"))
+
+        if not is_save_device and not is_automated_cp:
+            return False
+
+        if is_save_device:
+            driver.refresh()
+            time.sleep(3)
+            curr_url = (driver.current_url or "").lower()
+            is_save_device = "save-device" in curr_url or "save_device" in curr_url
+            is_automated_cp = any(k in curr_url for k in ("601051028565049", "checkpoint", "automated", "suspect"))
+            if not is_save_device and not is_automated_cp:
+                return True
+
+        if is_automated_cp:
+            dismiss_selectors = [
+                "//button[contains(translate(., 'DISMISS', 'dismiss'), 'dismiss') or contains(translate(@value, 'DISMISS', 'dismiss'), 'dismiss')]",
+                "//*[@role='button'][contains(translate(., 'DISMISS', 'dismiss'), 'dismiss')]",
+                "//button[contains(., 'Bỏ qua') or contains(., 'Đóng')]",
+                "//*[@role='button'][contains(., 'Bỏ qua') or contains(., 'Đóng')]",
+                "//form[contains(@action, 'checkpoint')]//button[@type='submit']",
+            ]
+            for sel in dismiss_selectors:
+                try:
+                    for b in driver.find_elements(By.XPATH, sel):
+                        if b.is_displayed() and _click_element_reliably(driver, b):
+                            time.sleep(3)
+                            driver.get("https://www.facebook.com/")
+                            time.sleep(2)
+                            return True
+                except Exception:
+                    pass
+
+        if is_save_device:
+            for sel in [
+                "//button[@value='OK' or @name='ok' or contains(., 'Lưu')]",
+                "//div[@role='button'][contains(., 'OK') or contains(., 'Lúc khác') or contains(., 'Not Now')]",
+                "//a[contains(@href, 'save-device') or contains(., 'Lúc khác') or contains(., 'Not Now')]",
+            ]:
+                try:
+                    for b in driver.find_elements(By.XPATH, sel):
+                        if b.is_displayed() and _click_element_reliably(driver, b):
+                            time.sleep(2)
+                            return True
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return False
+
+
 def is_soft_checkpoint(driver):
     """
     Kiểm tra xem checkpoint hiện tại có phải loại "nhẹ" (tạm thời) không.
@@ -125,21 +203,15 @@ def is_soft_checkpoint(driver):
         ])
         is_soft = any(cp_id in url for cp_id in SOFT_CHECKPOINT_IDS) or has_automated_text
         if is_soft:
-            try:
-                from actions.m_facebook.login.automated_modal import handle_save_device_flow
-                handle_save_device_flow(driver)
+            if handle_save_device_flow(driver):
                 time.sleep(2)
                 return True
-            except Exception:
-                pass
 
             try:
-                from actions.m_facebook.login.clicker import click_dismiss_button_reliably
                 dismiss_selectors = [
                     "button[value='Dismiss']",
                     "button[value='dismiss']",
                     "//button[translate(normalize-space(@value), 'DISMISS', 'dismiss')='dismiss']",
-                    "//button[@value='Dismiss' or contains(@class, '_54k8') and contains(., 'Dismiss')]",
                     "//button[@type='submit' and (contains(., 'Dismiss') or contains(., 'Bỏ qua'))]",
                     "//div[(@aria-label='Dismiss' or @aria-label='Bỏ qua') and @role='button']",
                     "//*[@role='button' or self::button][contains(., 'Dismiss') or contains(., 'Bỏ qua')]"
@@ -152,8 +224,8 @@ def is_soft_checkpoint(driver):
                         btns = driver.find_elements(By.CSS_SELECTOR, sel)
                     for b in btns:
                         if b.is_displayed():
-                            click_dismiss_button_reliably(driver, b)
-                            print("Đã click nút Dismiss bằng click_dismiss_button_reliably.")
+                            _click_element_reliably(driver, b)
+                            print("Đã click nút Dismiss.")
                             clicked = True
                             time.sleep(2)
                             break
@@ -199,7 +271,7 @@ def reset_checkpoint_counter():
         DIE_ACCOUNTS_SET.clear()
 
 
-def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False, task_config=None):
+def check_and_handle_checkpoint(driver, uid, context="", task_config=None):
     """
     Kiểm tra và xử lý toàn diện checkpoint (cả soft và hard).
     Trả về:
@@ -217,8 +289,7 @@ def check_and_handle_checkpoint(driver, uid, context="", is_mobile=False, task_c
             tag = f"[{context}] " if context else ""
             if is_soft_checkpoint(driver):
                 print(f"[{uid}] {tag}Đã xử lý CHECKPOINT TẠM THỜI (Dismiss). Đang load lại trang...")
-                target_home = "https://m.facebook.com/" if is_mobile else "https://www.facebook.com/"
-                driver.get(target_home)
+                driver.get("https://www.facebook.com/")
                 time.sleep(5)
                 if is_checkpoint(driver):
                     print(f"[{uid}] {tag}Vẫn còn CHECKPOINT sau khi Dismiss. Bỏ qua tài khoản, KHÔNG xóa.")

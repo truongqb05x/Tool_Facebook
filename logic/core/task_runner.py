@@ -71,17 +71,10 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         # Vị trí cửa sổ
         win_pos = get_window_pos(thread_index)
         
-        # MẶC ĐỊNH LÀ WWW (Desktop UA):
-        # Chỉ khi nào tab có chỉ định IsMobileFacebook == True thì mới bật mobile UA
-        is_mobile_task = False
-        if task_config and isinstance(task_config, dict):
-            is_mobile_task = (task_config.get("IsMobileFacebook") is True or task_config.get("LoginMode") == "m" or task_config.get("ViewMode") == "m")
-        
-        # --- XỬ LÝ USER-AGENT & COOKIES TỪ COOKIE LINE ---
+        # MẶC ĐỊNH LÀ WWW (Desktop UA)
         user_agent, actual_cookies = resolve_user_agent_and_cookies(
             cookie_str=cookie_str,
-            uid=uid,
-            is_mobile_task=is_mobile_task
+            uid=uid
         )
         
         # Proxy handling
@@ -298,23 +291,21 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 user_data_dir=profile_path,
                 proxy_config=proxy_config,
                 window_pos=win_pos,
-                user_agent=user_agent,
-                is_mobile=is_mobile_task
+                user_agent=user_agent
             )
             if driver:
                 setattr(driver, "_account_lang", account_lang)
             
             if execution_mode == 6:
-                target_url = "https://m.facebook.com/" if is_mobile_task else "https://www.facebook.com/"
                 try:
-                    driver.get(target_url)
+                    driver.get("https://www.facebook.com/")
                 except Exception:
                     pass
 
                 # Đang giữ Chrome mở. Đóng cửa sổ để kết thúc.
                 # Tự động phát hiện và nhấn Dismiss nếu Facebook hiện cảnh báo hành vi tự động
                 try:
-                    from actions.m_facebook.login import handle_save_device_flow
+                    from utils.helpers import handle_save_device_flow
                 except Exception:
                     handle_save_device_flow = None
 
@@ -333,207 +324,100 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
                 return True
 
             if execution_mode in (11, "login_user_pass"):
-                login_mode = "m"
-                if task_config:
-                    login_mode = task_config.get("LoginMode", "m")
-                    if task_config.get("IsMobileFacebook") is False:
-                        login_mode = "www"
-
                 password = parts[1].strip() if len(parts) > 1 else ""
-
-                if login_mode == "m":
-                    try:
-                        from actions.m_facebook.login import ensure_m_facebook_logged_in
-                        email = ""
-                        email_password = ""
-                        for idx, part in enumerate(parts):
-                            part = part.strip()
-                            if "@" in part and "." in part and not email:
-                                email = part
-                                if idx + 1 < len(parts):
-                                    email_password = parts[idx + 1].strip()
-                                break
-
-                        login_ok = ensure_m_facebook_logged_in(
-                            driver=driver,
-                            uid=uid,
-                            password=password,
-                            cookie_str="",  # Tuyệt đối không dùng cookie cho chức năng Login with User|Pass
-                            fa2_secret=fa2_secret,
-                            email=email,
-                            email_password=email_password,
-                            account_line=cookie_line,
-                            flow_type=str(thread_index),
-                            login_method=0,  # 0: Username/Password
-                            task_config=task_config
-                        )
-                        if login_ok:
-                            print(f"[{uid}] UI_STATUS|Live")
-                            try:
-                                from actions.utils.login import is_get_cookie_on_login_enabled
-                                if is_get_cookie_on_login_enabled(task_config):
-                                    cookies = driver.get_cookies()
-                                    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
-                                    if 'c_user' in cookie_dict:
-                                        from utils.file_utils import update_account_cookie
-                                        new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
-                                        update_account_cookie(uid, new_c_str)
-                            except Exception: pass
-                            time.sleep(3)
-                            return True
-                        else:
-                            curr_url = (driver.current_url or "").lower()
-                            fail_reason = "Đăng nhập thất bại (m.facebook)"
-                            try:
-                                from actions.m_facebook.login import (
-                                    check_is_wrong_credentials_modal,
-                                    find_email_otp_modal_elements,
-                                    find_check_other_device_modal
-                                )
-                                from utils.funcapcha import is_facebook_security_checkpoint
-
-                                modal_err = check_is_wrong_credentials_modal(driver)
-                                if modal_err:
-                                    fail_reason = f"Sai thông tin: {modal_err}"
-                                elif is_facebook_security_checkpoint(driver):
-                                    fail_reason = "Checkpoint FunCaptcha"
-                                elif "checkpoint" in curr_url or "recover" in curr_url:
-                                    fail_reason = "Checkpoint tài khoản"
-                                elif find_email_otp_modal_elements(driver):
-                                    fail_reason = "Lỗi xác minh Email OTP"
-                                elif find_check_other_device_modal(driver):
-                                    fail_reason = "Yêu cầu phê duyệt thiết bị khác"
-                                elif driver.find_elements(By.XPATH, "//input[@name='approvals_code'] | //input[@id='approvals_code']"):
-                                    fail_reason = "Yêu cầu mã 2FA TOTP (thất bại)"
-                            except Exception:
-                                pass
-
-                            print(f"[{uid}] UI_STATUS|Die")
-                            print(f"[{uid}] UI_NOTE|{fail_reason}")
-                            print(f"[{uid}] ❌ Đăng nhập m.facebook thất bại ({fail_reason}).")
-                            try:
-                                from utils.file_utils import update_account_note
-                                update_account_note(uid, fail_reason)
-                            except Exception: pass
-                            time.sleep(2)
-                            return False
-                    except Exception as e_m:
-                        fail_reason = f"Lỗi: {e_m}"
-                        print(f"[{uid}] ❌ Lỗi ngoại lệ khi đăng nhập m.facebook: {e_m}")
-                        print(f"[{uid}] UI_STATUS|Die")
-                        print(f"[{uid}] UI_NOTE|{fail_reason}")
-                        try:
-                            from utils.file_utils import update_account_note
-                            update_account_note(uid, fail_reason)
-                        except Exception: pass
-                        return False
-                else:
-                    try:
-                        print(f"[{uid}] Mở https://www.facebook.com/...")
-                        driver.get("https://www.facebook.com/")
-                        time.sleep(3)
-
-                        curr_url = driver.current_url or ""
-                        cookies = driver.get_cookies()
-                        is_already_logged = False
-                        if any(c['name'] == 'c_user' for c in cookies):
-                            if "login" not in curr_url and "checkpoint" not in curr_url:
-                                is_already_logged = True
-
-                        if is_already_logged:
-                            print(f"[{uid}] ✅ Trình duyệt đã có phiên đăng nhập sẵn.")
-                            try:
-                                from actions.utils.change_language_vie import check_and_change_language_to_vi
-                                check_and_change_language_to_vi(driver, uid, account_lang=account_lang, task_config=task_config)
-                            except Exception as e_lang:
-                                print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ (profile đã login): {e_lang}")
-
-                            time.sleep(2)
-                            curr_url = (driver.current_url or "").lower()
-                            cookies = driver.get_cookies()
-                            if any(c.get('name') == 'c_user' for c in cookies) and "login" not in curr_url and "checkpoint" not in curr_url:
-                                login_ok = True
-                            else:
-                                print(f"[{uid}] ⚠️ Phiên đăng nhập bị mất sau khi kiểm tra ngôn ngữ, thử đăng nhập lại bằng User/Pass...")
-                                login_ok = login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
-                        else:
-                            login_ok = login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
-
-                        if login_ok and login_ok not in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
-                            print(f"[{uid}] UI_STATUS|Live")
-                            print(f"[{uid}] ✅ Đăng nhập www.facebook thành công.")
-                            try:
-                                from actions.utils.login import is_get_cookie_on_login_enabled
-                                if is_get_cookie_on_login_enabled(task_config):
-                                    cookies = driver.get_cookies()
-                                    cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
-                                    if 'c_user' in cookie_dict:
-                                        from utils.file_utils import update_account_cookie
-                                        new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
-                                        update_account_cookie(uid, new_c_str)
-                            except Exception: pass
-                            time.sleep(3)
-                            return True
-                        else:
-                            curr_url = (driver.current_url or "").lower()
-                            fail_reason = "Đăng nhập thất bại (www.facebook)"
-                            if login_ok == "BLOCKED_LOGIN":
-                                fail_reason = "Sai mật khẩu / thông tin đăng nhập"
-                            elif login_ok == "INVALID_REQUEST":
-                                fail_reason = "Lỗi 2FA Invalid Request"
-                            elif "checkpoint" in curr_url or "two_step" in curr_url or "auth_platform" in curr_url:
-                                fail_reason = "Checkpoint / Xác minh danh tính"
-                            elif "login" in curr_url:
-                                fail_reason = "Không thể đăng nhập (sai pass / bị chặn)"
-
-                            print(f"[{uid}] UI_STATUS|Die")
-                            print(f"[{uid}] UI_NOTE|{fail_reason}")
-                            print(f"[{uid}] ❌ Đăng nhập www.facebook thất bại ({fail_reason}).")
-                            try:
-                                from utils.file_utils import update_account_note
-                                update_account_note(uid, fail_reason)
-                            except Exception: pass
-                            time.sleep(2)
-                            return False
-                    except Exception as e_www:
-                        fail_reason = f"Lỗi: {e_www}"
-                        print(f"[{uid}] ❌ Lỗi ngoại lệ khi đăng nhập www.facebook: {e_www}")
-                        print(f"[{uid}] UI_STATUS|Die")
-                        print(f"[{uid}] UI_NOTE|{fail_reason}")
-                        try:
-                            from utils.file_utils import update_account_note
-                            update_account_note(uid, fail_reason)
-                        except Exception: pass
-                        return False
-            
-            # --- KIỂM TRA CHẾ ĐỘ M.FACEBOOK (CHO MODE 1 SPAM GROUP & MODE 5 THAM GIA NHÓM) ---
-            is_mobile_mode = (execution_mode in (1, 5) and task_config and task_config.get("IsMobileFacebook", False))
-            if is_mobile_mode:
                 try:
-                    from actions.m_facebook.login import ensure_m_facebook_logged_in
-                    password = parts[1].strip() if len(parts) > 1 else ""
-                    login_ok = ensure_m_facebook_logged_in(
-                        driver=driver,
-                        uid=uid,
-                        password=password,
-                        cookie_str=cookie_str,
-                        fa2_secret=fa2_secret,
-                        account_line=cookie_line,
-                        flow_type=str(thread_index),
-                        task_config=task_config
-                    )
-                    if not login_ok:
-                        # Đăng nhập m.facebook không thành công.
-                        is_dead = True
+                    print(f"[{uid}] Mở https://www.facebook.com/...")
+                    try:
+                        driver.get("https://www.facebook.com/")
+                    except Exception as e_get:
+                        try:
+                            driver.execute_script("window.stop();")
+                        except Exception:
+                            pass
+                    time.sleep(3)
+
+                    curr_url = driver.current_url or ""
+                    cookies = driver.get_cookies()
+                    is_already_logged = False
+                    if any(c['name'] == 'c_user' for c in cookies):
+                        if "login" not in curr_url and "checkpoint" not in curr_url:
+                            is_already_logged = True
+
+                    if is_already_logged:
+                        print(f"[{uid}] ✅ Trình duyệt đã có phiên đăng nhập sẵn.")
+                        try:
+                            from actions.utils.change_language_vie import check_and_change_language_to_vi
+                            check_and_change_language_to_vi(driver, uid, account_lang=account_lang, task_config=task_config)
+                        except Exception as e_lang:
+                            print(f"[{uid}] Lỗi khi kiểm tra/đổi ngôn ngữ (profile đã login): {e_lang}")
+
+                        time.sleep(2)
+                        curr_url = (driver.current_url or "").lower()
+                        cookies = driver.get_cookies()
+                        if any(c.get('name') == 'c_user' for c in cookies) and "login" not in curr_url and "checkpoint" not in curr_url:
+                            login_ok = True
+                        else:
+                            print(f"[{uid}] ⚠️ Phiên đăng nhập bị mất sau khi kiểm tra ngôn ngữ, thử đăng nhập lại bằng User/Pass...")
+                            login_ok = login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
+                    else:
+                        login_ok = login_with_credentials(driver, uid, password, fa2_secret=fa2_secret)
+
+                    if login_ok and login_ok not in ["BLOCKED_LOGIN", "INVALID_REQUEST"]:
+                        print(f"[{uid}] UI_STATUS|Live")
+                        print(f"[{uid}] ✅ Đăng nhập www.facebook thành công.")
+                        try:
+                            from actions.utils.login import is_get_cookie_on_login_enabled
+                            if is_get_cookie_on_login_enabled(task_config):
+                                cookies = driver.get_cookies()
+                                cookie_dict = {c['name']: c['value'] for c in cookies if 'name' in c and 'value' in c}
+                                if 'c_user' in cookie_dict:
+                                    from utils.file_utils import update_account_cookie
+                                    new_c_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+                                    update_account_cookie(uid, new_c_str)
+                        except Exception: pass
+                        time.sleep(3)
+                        return True
+                    else:
+                        curr_url = (driver.current_url or "").lower()
+                        fail_reason = "Đăng nhập thất bại (www.facebook)"
+                        if login_ok == "BLOCKED_LOGIN":
+                            fail_reason = "Sai mật khẩu / thông tin đăng nhập"
+                        elif login_ok == "INVALID_REQUEST":
+                            fail_reason = "Lỗi 2FA Invalid Request"
+                        elif "checkpoint" in curr_url or "two_step" in curr_url or "auth_platform" in curr_url:
+                            fail_reason = "Checkpoint / Xác minh danh tính"
+                        elif "login" in curr_url:
+                            fail_reason = "Không thể đăng nhập (sai pass / bị chặn)"
+
+                        print(f"[{uid}] UI_STATUS|Die")
+                        print(f"[{uid}] UI_NOTE|{fail_reason}")
+                        print(f"[{uid}] ❌ Đăng nhập www.facebook thất bại ({fail_reason}).")
+                        try:
+                            from utils.file_utils import update_account_note
+                            update_account_note(uid, fail_reason)
+                        except Exception: pass
+                        time.sleep(2)
                         return False
-                    login_verified = True
-                    break
-                except Exception as e_mlogin:
-                    is_dead = True
+                except Exception as e_www:
+                    fail_reason = f"Lỗi: {e_www}"
+                    print(f"[{uid}] ❌ Lỗi ngoại lệ khi đăng nhập www.facebook: {e_www}")
+                    print(f"[{uid}] UI_STATUS|Die")
+                    print(f"[{uid}] UI_NOTE|{fail_reason}")
+                    try:
+                        from utils.file_utils import update_account_note
+                        update_account_note(uid, fail_reason)
+                    except Exception: pass
                     return False
 
             # --- SMART LOGIN LOGIC ---
-            driver.get("https://www.facebook.com/")
+            try:
+                driver.get("https://www.facebook.com/")
+            except Exception as e_get:
+                print(f"[{uid}] ⚠️ Timeout/Renderer lag khi mở facebook.com: {e_get}. Ép dừng tải để đọc cookie...")
+                try:
+                    driver.execute_script("window.stop();")
+                except Exception:
+                    pass
             time.sleep(5) # Chờ redirect
             
             current_cookies = driver.get_cookies()
@@ -603,8 +487,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             
             # --- KIỂM TRA TRẠNG THÁI LOGIN TRƯỚC KHI CHẠY ---
             if execution_mode != 6:
-                is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
-                cp_status = check_and_handle_checkpoint(driver, uid, context="Trước khi chạy task", is_mobile=is_mobile, task_config=task_config)
+                cp_status = check_and_handle_checkpoint(driver, uid, context="Trước khi chạy task", task_config=task_config)
                 if cp_status == "SKIPPED_SOFT_CHECKPOINT":
                     return "SKIPPED_SOFT_CHECKPOINT"
                 elif cp_status == "HARD_CHECKPOINT":
@@ -631,7 +514,13 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             login_verified = verify_uid(driver, uid)
             
             if not login_verified:
-                driver.get("https://www.facebook.com/me")
+                try:
+                    driver.get("https://www.facebook.com/me")
+                except Exception as e_get:
+                    try:
+                        driver.execute_script("window.stop();")
+                    except Exception:
+                        pass
                 time.sleep(5)
                 login_verified = verify_uid(driver, uid)
                 
@@ -720,8 +609,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
         
         # --- KIỂM TRA CHECKPOINT SAU KHI THỰC HIỆN LOGIC ---
         if driver and execution_mode != 6:
-            is_mobile = task_config.get("IsMobileFacebook", False) if task_config else False
-            cp_status = check_and_handle_checkpoint(driver, uid, context="Sau khi chạy task", is_mobile=is_mobile, task_config=task_config)
+            cp_status = check_and_handle_checkpoint(driver, uid, context="Sau khi chạy task", task_config=task_config)
             if cp_status == "HARD_CHECKPOINT":
                 is_dead = True
                 return False
