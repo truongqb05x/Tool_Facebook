@@ -674,11 +674,6 @@
                     <ContentControl.Style>
                         <Style TargetType="ContentControl">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Đăng bài nhóm">
-                                    <Setter Property="Content">
-                                        <Setter.Value><tabs:TabPostGroupView/></Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
                                 <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Comment like group">
                                     <Setter Property="Content">
                                         <Setter.Value><tabs:TabSpamGroupView/></Setter.Value>
@@ -694,34 +689,14 @@
                                         <Setter.Value><tabs:TabNuoiTKView/></Setter.Value>
                                     </Setter>
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Spam Keyword">
-                                    <Setter Property="Content">
-                                        <Setter.Value><tabs:TabSpamKeywordView/></Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
                                 <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Rời nhóm">
                                     <Setter Property="Content">
                                         <Setter.Value><tabs:TabOutGroupView/></Setter.Value>
                                     </Setter>
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Comment Page">
-                                    <Setter Property="Content">
-                                        <Setter.Value><tabs:TabSpamPageView/></Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
                                 <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Change Info">
                                     <Setter Property="Content">
                                         <Setter.Value><tabs:TabChangeInfoView/></Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Comment TTC">
-                                    <Setter Property="Content">
-                                        <Setter.Value><tabs:TabCommentTTCView/></Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Like Post">
-                                    <Setter Property="Content">
-                                        <Setter.Value><tabs:TabLikePostView/></Setter.Value>
                                     </Setter>
                                 </DataTrigger>
                             </Style.Triggers>

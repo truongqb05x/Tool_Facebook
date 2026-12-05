@@ -28,12 +28,9 @@ AVATAR_STT_FILE = "resources/stt.txt"
 
 # Cấu hình File Paths
 KIOT_FILE = "resources/kiot.txt"
-PAGES_FILE = "resources/id_pages.txt"
-TTC_COMMENTED_FILE = "resources/ttc_commented.txt"
 GROUP_FILE = "resources/group.txt"
 TARGET_GROUPS_FILE = "resources/target_groups.txt"
 CONFIG_JSON_FILE = "resources/config.json"
-KEYWORD_FILE = "resources/keyword.txt"
 GROUP_JOIN_FILE = "resources/id_groups_join.txt"
 
 # Cấu hình đăng bài (post)

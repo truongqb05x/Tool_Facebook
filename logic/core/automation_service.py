@@ -1,17 +1,11 @@
 # -*- coding: utf-8 -*-
 """
 Facade for automation_service.
-Các hàm đã được tách ra các file nhỏ (group_service, keyword_service, page_service, ttc_service)
+Các hàm đã được tách ra các file nhỏ (comment_group)
 """
 
 from actions.comment_group import process_group_cycle
-from actions.keyword_service import process_keyword_search
-from actions.page_service import process_page_cycle
-from core.ttc_service import process_ttc_cycle
 
 __all__ = [
-    'process_group_cycle',
-    'process_keyword_search',
-    'process_page_cycle',
-    'process_ttc_cycle'
+    'process_group_cycle'
 ]

@@ -5,7 +5,6 @@ KIOT_PROXY_CACHE = {}
 
 BLOCKED_ACCOUNTS = set()
 SCANNED_GROUPS_CACHE = {}
-SEEN_TTC_JOBS = set()
 
 # Cấu hình cửa sổ (Grid layout)
 WIN_WIDTH = 500

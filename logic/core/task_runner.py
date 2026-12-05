@@ -38,7 +38,7 @@ from core.globals import *
 from utils.helpers import get_profile_path
 from core.mode_handlers import dispatch_execution_mode
 
-def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="yes", execution_mode=1, warmup_time_sec=None, keyword_list=None, group_join_list=None, out_group_mode=None, out_group_list=None, page_list=None, page_comment_mode="text", delete_page_after_comment=True, ttc_jobs=None, ttc_comment_mode="text", cycle_count=1, task_config=None):
+def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="yes", execution_mode=1, warmup_time_sec=None, group_join_list=None, out_group_mode=None, out_group_list=None, cycle_count=1, task_config=None):
     driver = None
     is_dead = False
     try:
@@ -605,7 +605,7 @@ def run_account_task(cookie_line, thread_index, max_comments, is_edit_comment="y
             return False
 
         # Call the dispatcher
-        res = dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, keyword_list, group_join_list, out_group_mode, out_group_list, page_list, page_comment_mode, delete_page_after_comment, ttc_jobs, ttc_comment_mode, cycle_count, task_config, parts, win_pos, proxy_config, user_agent)
+        res = dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, group_join_list, out_group_mode, out_group_list, cycle_count, task_config, parts, win_pos, proxy_config, user_agent)
         
         # --- KIỂM TRA CHECKPOINT SAU KHI THỰC HIỆN LOGIC ---
         if driver and execution_mode != 6:

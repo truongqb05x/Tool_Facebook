@@ -8,12 +8,6 @@ namespace FPlusClone.Views
         {
             InitializeComponent();
         }
-
-        private void BtnPostSettings_Click(object sender, RoutedEventArgs e)
-        {
-            var settingsWindow = new PostSettingsWindow();
-            settingsWindow.ShowDialog();
-        }
         
         private void BtnBrowseStoryFolder_Click(object sender, RoutedEventArgs e)
         {

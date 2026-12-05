@@ -12,7 +12,7 @@ from utils.file_utils import read_file
 from core.globals import *
 from utils.helpers import get_profile_path
 from actions.feed_actions import warm_up_account
-from core.automation_service import process_keyword_search, process_page_cycle, process_ttc_cycle, process_group_cycle
+from core.automation_service import process_group_cycle
 from actions.join_groups import join_single_group
 from actions.out_group import out_groups_by_mode
 from actions.utils.read_notifications import read_one_random_notification
@@ -20,7 +20,7 @@ from actions.utils.chat_two_ways import run_two_way_chat
 from actions.utils.login import login_with_credentials, verify_and_relogin
 from utils.scan_group import get_joined_groups
 
-def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, keyword_list, group_join_list, out_group_mode, out_group_list, page_list, page_comment_mode, delete_page_after_comment, ttc_jobs, ttc_comment_mode, cycle_count, task_config, parts, win_pos, proxy_config, user_agent):
+def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, group_join_list, out_group_mode, out_group_list, cycle_count, task_config, parts, win_pos, proxy_config, user_agent):
     is_dead = False
     # The verify_uid function was defined locally, we need to redefine it here since mode 5 uses it
 
@@ -42,38 +42,6 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
     
         print(f"[{uid}] Nuôi tài khoản hoàn tất.")
         print(f"[{uid}] UI_PROGRESS_SUCCESS")
-        return True
-
-    if execution_mode == 4:
-        if not keyword_list:
-            print(f"[{uid}]  Không có danh sách keyword.")
-            return False
-        
-        random.shuffle(keyword_list)
-        kw_iterator = iter(keyword_list)
-        
-        success_count = 0
-        while success_count < max_comments:
-            try:
-                kw = next(kw_iterator)
-            except StopIteration:
-                print(f"[{uid}]  Đã thử hết toàn bộ danh sách keyword.")
-                break
-            
-            result = process_keyword_search(driver, uid, kw, is_edit_comment, task_config=task_config)
-            if result is True:
-                success_count += 1
-                print(f"[{uid}]  Đã hoàn thành {success_count}/{max_comments} comment keyword.")
-                print(f"[{uid}] UI_PROGRESS_SUCCESS")
-            else:
-                if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 4 - Keyword")
-                    return False
-            
-            if success_count >= max_comments: break
-            time.sleep(random.randint(15, 30))
-        
-        print(f"[{uid}]  MODE 4: Hoàn thành task keyword.")
         return True
 
     if execution_mode == 5:
@@ -196,170 +164,6 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
         out_groups_by_mode(driver, uid, out_group_mode, out_group_list)
         print(f"[{uid}]  MODE 7: Hoàn thành.")
         print(f"[{uid}] UI_PROGRESS_SUCCESS")
-        return True
-
-    if execution_mode == 8:
-        print(f"[{uid}]  MODE 8: Comment ID Page ({page_comment_mode.upper()})...")
-        if not page_list:
-            print(f"[{uid}]  Không có danh sách Page ID.")
-            return False
-
-        if task_config and task_config.get("ActionBeforePost"):
-            print(f"[{uid}]  Bắt đầu chạy Hành động trước bình luận (Action Before Post)...")
-            cfg = task_config.get("ConfigBeforePost", {})
-            if cfg.get("IsScrollFeed"):
-                feed_time = cfg.get("ScrollTimeMax", 60)
-                warm_up_account(driver, uid, warmup_time=feed_time, cfg=cfg)
-            if cfg.get("IsReadNotifications"):
-                count = cfg.get("ReadNotificationsCount", 1)
-                for _ in range(count):
-                    read_one_random_notification(driver, uid)
-            if cfg.get("IsChatWithEachOther"):
-                run_two_way_chat(driver=driver, uid=uid, task_config=task_config)
-
-        success_count = 0
-        for page_id in list(page_list):  # Iterate bản sao để có thể xóa an toàn
-            page_id = page_id.strip()
-            if not page_id:
-                continue
-
-            result = process_page_cycle(driver, uid, page_id, is_edit_comment, page_comment_mode, task_config=task_config)
-
-            if result == "BLOCK_MODAL_DETECTED":
-                print(f"[{uid}]  Bị chặn tính năng. Dừng tài khoản này.")
-                BLOCKED_ACCOUNTS.add(uid)
-                break
-
-            if result is True:
-                success_count += 1
-                print(f"[{uid}]  Comment thành công page: {page_id}")
-                print(f"[{uid}] UI_PROGRESS_SUCCESS")
-                
-                # Check max_comments
-                if success_count >= max_comments:
-                    print(f"[{uid}]  Đã đạt giới hạn {max_comments} comment. Dừng chuyển page.")
-                    
-                # Xóa page đã xong khỏi file id_pages.txt (nếu được bật)
-                if delete_page_after_comment:
-                    with FILE_LOCK:
-                        try:
-                            pages_file = getattr(config, "PAGES_FILE", "resources/id_pages.txt")
-                            if os.path.exists(pages_file):
-                                with open(pages_file, "r", encoding="utf-8") as f:
-                                    remaining = [l for l in f.readlines()
-                                                 if l.strip() and l.strip() != page_id]
-                                with open(pages_file, "w", encoding="utf-8") as f:
-                                    f.writelines(remaining)
-                                print(f"[{uid}]  Đã xóa page '{page_id}' khỏi id_pages.txt")
-                        except Exception as e_del:
-                            print(f"[{uid}]  Lỗi khi xóa page khỏi file: {e_del}")
-                else:
-                    print(f"[{uid}]  Giữ lại page '{page_id}' trong file (không xóa).")
-            else:
-                if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 8 - Comment Page")
-                    return False
-                print(f"[{uid}]  Không comment được page: {page_id}. Thử page tiếp theo.")
-
-            if success_count >= max_comments:
-                break
-
-            delay_min = task_config.get("DelayAccountMin", 10) if task_config else 10
-            delay_max = task_config.get("DelayAccountMax", 20) if task_config else 20
-            delay = random.randint(delay_min, delay_max)
-            print(f"[{uid}]  Nghỉ {delay}s trước khi chuyển sang page tiếp theo...")
-            time.sleep(delay)
-
-        if task_config and task_config.get("ActionAfterPost"):
-            print(f"[{uid}]  Bắt đầu chạy Hành động sau bình luận (Action After Post)...")
-            cfg = task_config.get("ConfigAfterPost", {})
-            if cfg.get("IsScrollFeed"):
-                feed_time = cfg.get("ScrollTimeMax", 60)
-                warm_up_account(driver, uid, warmup_time=feed_time, cfg=cfg)
-            if cfg.get("IsReadNotifications"):
-                count = cfg.get("ReadNotificationsCount", 1)
-                for _ in range(count):
-                    read_one_random_notification(driver, uid)
-            if cfg.get("IsChatWithEachOther"):
-                run_two_way_chat(driver=driver, uid=uid, task_config=task_config)
-
-        print(f"[{uid}]  MODE 8: Hoàn thành — đã comment {success_count} page.")
-        return True
-
-    if execution_mode == 9:
-        print(f"[{uid}]  MODE 9: Comment TTC ({ttc_comment_mode.upper()})...")
-
-        success_count = 0
-        while True:
-            job = None
-            with FILE_LOCK:
-                if ttc_jobs:
-                    job = ttc_jobs.pop(0)
-            
-            if not job:
-                # Nếu hàng đợi rỗng, thử lấy thêm job mới từ TTC
-                with FILE_LOCK:
-                    # Double check phòng khi luồng khác vừa lấy xong
-                    if ttc_jobs:
-                        job = ttc_jobs.pop(0)
-                    else:
-                        print(f"[{uid}]  Đang lấy thêm job mới từ TTC...")
-                        try:
-                            from actions.TTC.get_job import fetch_ttc_jobs
-                            new_jobs = fetch_ttc_jobs()
-                            if new_jobs:
-                                history_file = getattr(config, "TTC_COMMENTED_FILE", "resources/ttc_commented.txt")
-                                commented_ids = set()
-                                if os.path.exists(history_file):
-                                    with open(history_file, "r", encoding="utf-8") as f:
-                                        commented_ids = set(l.strip() for l in f if l.strip())
-                                
-                                for j in new_jobs:
-                                    jid = str(j.get("idpost"))
-                                    if jid not in commented_ids and jid not in SEEN_TTC_JOBS:
-                                        ttc_jobs.append(j)
-                                        SEEN_TTC_JOBS.add(jid)
-                            
-                            if ttc_jobs:
-                                job = ttc_jobs.pop(0)
-                        except Exception as e:
-                            print(f"[{uid}]  Lỗi lấy thêm job TTC: {e}")
-            
-            if not job:
-                print(f"[{uid}]  Không còn job TTC mới lúc này. Dừng tài khoản.")
-                break
-
-            job_id = job.get("idpost")
-            job_link = job.get("link")
-            if not job_id or not job_link:
-                continue
-
-            result = process_ttc_cycle(driver, uid, job_link, job_id, is_edit_comment, ttc_comment_mode)
-
-            if result == "BLOCK_MODAL_DETECTED":
-                print(f"[{uid}]  Bị chặn tính năng. Dừng tài khoản này.")
-                BLOCKED_ACCOUNTS.add(uid)
-                break
-
-            if result is True:
-                success_count += 1
-                print(f"[{uid}]  Comment thành công TTC Job: {job_id}")
-            else:
-                if is_checkpoint(driver):
-                    check_and_handle_checkpoint(driver, uid, context="Mode 9 - TTC Job")
-                    return False
-                print(f"[{uid}]  Không comment được TTC Job: {job_id}.")
-            
-            if success_count >= max_comments:
-                print(f"[{uid}]  Đã đạt mục tiêu {max_comments} comment cho tài khoản này.")
-                break
-
-            # Nghỉ ngơi 1 chút trước khi làm job tiếp theo
-            delay = random.randint(10, 20)
-            print(f"[{uid}]  Nghỉ {delay}s trước khi chuyển sang job tiếp theo...")
-            time.sleep(delay)
-
-        print(f"[{uid}]  MODE 9: Hoàn thành — đã comment {success_count} job TTC trong lượt này.")
         return True
 
     if execution_mode == 10:
