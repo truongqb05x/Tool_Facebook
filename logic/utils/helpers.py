@@ -4,6 +4,7 @@ Các hàm bổ trợ chung (cleanup, URL handling, state detection, language swi
 """
 import time
 import random
+import unicodedata
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -11,8 +12,41 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 
+
+def _split_grapheme_clusters(text):
+    """Tách chuỗi thành cụm ký tự hoàn chỉnh (gộp dấu tổ hợp vào ký tự gốc, chuẩn hóa xuống dòng)."""
+    if not text:
+        return []
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    clusters = []
+    for ch in normalized:
+        if clusters and clusters[-1] != "\n" and unicodedata.category(ch).startswith("M"):
+            clusters[-1] += ch
+        else:
+            clusters.append(ch)
+    return clusters
+
+
+def _insert_text_safely(driver, text_chunk):
+    """Chèn ký tự Unicode/non-BMP/tổ hợp an toàn, tránh ChromeDriver cắt mã 16-bit khi gửi phím."""
+    try:
+        inserted = driver.execute_script(
+            "return document.execCommand('insertText', false, arguments[0]);",
+            text_chunk,
+        )
+        if inserted:
+            return True
+    except Exception:
+        pass
+    try:
+        driver.execute_cdp_cmd("Input.insertText", {"text": text_chunk})
+        return True
+    except Exception:
+        return False
+
+
 def type_human_like(driver, text, element=None):
-    """Giả lập gõ phím từ từ, xử lý xuống dòng cho Facebook và tránh lỗi bị ngược chữ"""
+    """Giả lập gõ phím từ từ, xử lý xuống dòng cho Facebook và giữ nguyên mọi ký tự Unicode/in đậm."""
     # Focus vào element một lần duy nhất để không làm nhảy con trỏ
     if element:
         try:
@@ -20,24 +54,20 @@ def type_human_like(driver, text, element=None):
             time.sleep(0.2)
         except:
             pass
-            
-    # Duyệt qua từng ký tự để gõ chậm như người
-    for char in text:
-        actions = ActionChains(driver)
-        if char == '\n':
-            actions.key_down(Keys.SHIFT).send_keys(Keys.ENTER).key_up(Keys.SHIFT).perform()
+
+    for cluster in _split_grapheme_clusters(text):
+        if cluster == '\n':
+            ActionChains(driver).key_down(Keys.SHIFT).send_keys(Keys.ENTER).key_up(Keys.SHIFT).perform()
             time.sleep(random.uniform(0.1, 0.3))
+        elif len(cluster) == 1 and 32 <= ord(cluster) <= 126:
+            ActionChains(driver).send_keys(cluster).perform()
+            time.sleep(random.uniform(0.01, 0.08))
         else:
-            try:
-                actions.send_keys(char).perform()
-            except Exception as char_ex:
-                if "BMP" in str(char_ex) or ord(char) > 0xFFFF:
-                    try:
-                        driver.execute_script("document.execCommand('insertText', false, arguments[0]);", char)
-                    except Exception:
-                        pass
-                else:
-                    raise char_ex
+            if not _insert_text_safely(driver, cluster):
+                try:
+                    ActionChains(driver).send_keys(cluster).perform()
+                except Exception:
+                    pass
             time.sleep(random.uniform(0.01, 0.08))
 
 

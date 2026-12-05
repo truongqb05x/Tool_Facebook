@@ -34,7 +34,7 @@ logging.getLogger('seleniumwire').setLevel(logging.CRITICAL)
 from utils.driver_utils import create_driver
 from config import config
 from utils.account_registry import parse_proxy_str, resolve_task_proxy
-from utils.helpers import safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire, get_profile_path
+from utils.helpers import safe_url, is_checkpoint, is_soft_checkpoint, cleanup_seleniumwire, get_profile_path, _split_grapheme_clusters, _insert_text_safely
 from core.globals import get_window_pos
 from actions.feed_actions import warm_up_account
 from actions.utils.read_notifications import read_one_random_notification
@@ -210,25 +210,34 @@ def _type_text(driver, uid, content, tb=None):
 
             typed = 0
             stale_hit = False
-            for i, ch in enumerate(content):
+            for i, ch in enumerate(_split_grapheme_clusters(content)):
                 if typed > 0 and typed % 40 == 0:
                     fresh = _find_tb()
                     if fresh:
                         tb = fresh
 
                 try:
-                    try:
-                        active = driver.switch_to.active_element
-                        active.send_keys(ch)
-                    except Exception as ex:
-                        ex_s = str(ex)
-                        if "BMP" in ex_s or "surrogate" in ex_s.lower():
-                            driver.execute_script("document.execCommand('insertText', false, arguments[0]);", ch)
-                        elif "stale" in ex_s.lower() or "no such element" in ex_s.lower():
-                            stale_hit = True
-                            break
-                        else:
+                    if ch == "\n" or (len(ch) == 1 and 32 <= ord(ch) <= 126):
+                        try:
+                            active = driver.switch_to.active_element
+                            active.send_keys(ch)
+                        except Exception as ex:
+                            ex_s = str(ex)
+                            if "stale" in ex_s.lower() or "no such element" in ex_s.lower():
+                                stale_hit = True
+                                break
                             raise
+                    else:
+                        if not _insert_text_safely(driver, ch):
+                            try:
+                                active = driver.switch_to.active_element
+                                active.send_keys(ch)
+                            except Exception as ex:
+                                ex_s = str(ex)
+                                if "stale" in ex_s.lower() or "no such element" in ex_s.lower():
+                                    stale_hit = True
+                                    break
+                                raise
                     typed += 1
                     time.sleep(_char_delay(ch, i))
                 except Exception as e:

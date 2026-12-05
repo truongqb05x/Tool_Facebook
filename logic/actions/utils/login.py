@@ -68,10 +68,6 @@ def check_is_wrong_credentials_modal(driver):
     except Exception:
         pass
     return None
-from utils.funcapcha import (
-    solve_facebook_funcaptcha,
-    is_facebook_security_checkpoint,
-)
 try:
     from actions.utils.hotmail.login_hotmail import get_facebook_otp_from_hotmail
 except Exception:
@@ -749,7 +745,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
             except:
                 pass
 
-        # 5. Polling URL và UI phản hồi — xử lý Arkose Captcha, Check other device, Email OTP, 2FA, remember_browser, checkpoint
+        # 5. Polling URL và UI phản hồi — xử lý Check other device, Email OTP, 2FA, remember_browser, checkpoint
         max_wait = 90
         poll_interval = 2.0
         elapsed = 0
@@ -789,30 +785,6 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
                             return "BLOCKED_LOGIN"
                 except Exception:
                     pass
-
-            # 1. Arkose FunCaptcha Checkpoint (Ưu tiên giải quyết ngay khi xuất hiện)
-            if is_facebook_security_checkpoint(driver):
-                print(f"[Thread-{flow_type}] [{username}] 🛡️ Phát hiện màn hình bảo mật Arkose FunCaptcha!")
-                solved = solve_facebook_funcaptcha(driver, log_prefix=f"[Thread-{flow_type}]")
-                if solved:
-                    print(f"[Thread-{flow_type}] [{username}] ✅ Đã xử lý xong FunCaptcha! Đang kiểm tra bước kế tiếp...")
-                    time.sleep(3)
-                    for _ in range(10):
-                        time.sleep(1)
-                        if desktop_find_email_otp_input(driver):
-                            if desktop_handle_email_otp(driver, email=email, email_password=email_password, flow_type=flow_type):
-                                time.sleep(3)
-                            break
-                        if desktop_handle_choose_confirm_way(driver, email=email, email_password=email_password, flow_type=flow_type):
-                            time.sleep(3)
-                            break
-                        if desktop_handle_try_another_way(driver, email=email, email_password=email_password, flow_type=flow_type):
-                            time.sleep(3)
-                            break
-                        cookies = driver.get_cookies()
-                        if any(c.get('name') == 'c_user' for c in cookies):
-                            success = True
-                            break
 
             # 2. Check your other device hoặc màn hình 'Choose a way to confirm it’s you' (đã bấm nút Try..)
             is_confirm_way_screen = False
@@ -1026,7 +998,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
             # 7. Kiểm tra URL dạng auth_platform
             is_auth_platform = "auth_platform" in url
             if is_auth_platform:
-                if desktop_find_email_otp_input(driver) or is_facebook_security_checkpoint(driver):
+                if desktop_find_email_otp_input(driver):
                     continue
                 time.sleep(2)
                 url = (driver.current_url or "").lower()
@@ -1037,7 +1009,7 @@ def login_with_credentials(driver, username, password, fa2_secret=None, email=""
 
             # 8. Kiểm tra checkpoint cứng
             if check_checkpoint(driver):
-                if not desktop_find_email_otp_input(driver) and not is_facebook_security_checkpoint(driver):
+                if not desktop_find_email_otp_input(driver):
                     break
 
             # 9. Kiểm tra phiên đăng nhập thành công (Cookie c_user hoặc chuyển khỏi login)
