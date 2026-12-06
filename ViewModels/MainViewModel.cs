@@ -237,6 +237,8 @@ namespace FPlusClone.ViewModels
             finally
             {
                 _isBulkOperation = false;
+                UpdateFolderStatistics();
+                OnPropertyChanged(nameof(SelectedCount));
             }
         }
 
@@ -451,11 +453,11 @@ namespace FPlusClone.ViewModels
 
                         if (result == System.Windows.MessageBoxResult.Yes)
                         {
+                            _isBulkOperation = true;
                             if (!IsShowingDeletedAccounts)
                             {
                                 BackupDeletedAccounts(itemsToRemove, "Xóa chọn");
                             }
-                            _isBulkOperation = true;
                             IsLoading = true;
                             ProgressMessage = "Đang xóa tài khoản...";
                             ProgressTotal = itemsToRemove.Count;
@@ -606,37 +608,51 @@ namespace FPlusClone.ViewModels
 
                 if (accountsToDelete.Count == 0) return;
 
-                string warningMsg = isAllFolder
-                    ? $"Bạn sắp xóa TOÀN BỘ {accountsToDelete.Count} tài khoản trên tất cả folder.\n\nSau khi xóa, dữ liệu sẽ không thể khôi phục qua ứng dụng."
-                    : $"Bạn sắp xóa tất cả {accountsToDelete.Count} tài khoản trong folder:\n\n   📁 {SelectedFolder}\n\nSau khi xóa, dữ liệu sẽ không thể khôi phục qua ứng dụng.";
+                string warningMsg = IsShowingDeletedAccounts
+                    ? (isAllFolder
+                        ? $"Bạn sắp xóa VĨNH VIỄN {accountsToDelete.Count} tài khoản đã xóa trên tất cả folder.\n\nSau khi xóa, dữ liệu sẽ không thể khôi phục."
+                        : $"Bạn sắp xóa VĨNH VIỄN {accountsToDelete.Count} tài khoản đã xóa trong folder:\n\n   📁 {SelectedFolder}\n\nSau khi xóa, dữ liệu sẽ không thể khôi phục.")
+                    : (isAllFolder
+                        ? $"Bạn sắp xóa TOÀN BỘ {accountsToDelete.Count} tài khoản trên tất cả folder.\n\nCác tài khoản sẽ được chuyển vào mục 'Tài khoản đã xóa' và cập nhật ghi chú theo folder trước khi xóa."
+                        : $"Bạn sắp xóa tất cả {accountsToDelete.Count} tài khoản trong folder:\n\n   📁 {SelectedFolder}\n\nCác tài khoản sẽ được chuyển vào mục 'Tài khoản đã xóa' và cập nhật ghi chú là '{SelectedFolder}'.");
 
                 var dialog = new Views.DangerConfirmDialog(warningMsg, System.Windows.Application.Current.MainWindow);
                 dialog.ShowDialog();
 
                 if (dialog.Confirmed)
                 {
-                    if (!IsShowingDeletedAccounts)
+                    _isBulkOperation = true;
+                    try
                     {
-                        BackupDeletedAccounts(accountsToDelete, isAllFolder ? "Xóa tất cả" : $"Xóa folder '{SelectedFolder}'");
-                    }
-                    var settings = Views.SettingsViewModel.Load();
-                    string profilePath = settings?.ProfilePath ?? "";
-                    
-                    foreach (var acc in accountsToDelete)
-                    {
-                        // Xóa profile Chrome
-                        if (!string.IsNullOrEmpty(profilePath) && !string.IsNullOrEmpty(acc.Uid))
+                        if (!IsShowingDeletedAccounts)
                         {
-                            string accProfile = System.IO.Path.Combine(profilePath, acc.Uid);
-                            if (System.IO.Directory.Exists(accProfile))
-                            {
-                                try { System.IO.Directory.Delete(accProfile, true); } catch { }
-                            }
+                            BackupDeletedAccounts(accountsToDelete, isAllFolder ? "Xóa tất cả" : $"Xóa folder '{SelectedFolder}'");
                         }
-                        Accounts.Remove(acc);
+                        var settings = Views.SettingsViewModel.Load();
+                        string profilePath = settings?.ProfilePath ?? "";
+
+                        foreach (var acc in accountsToDelete)
+                        {
+                            // Xóa profile Chrome
+                            if (!string.IsNullOrEmpty(profilePath) && !string.IsNullOrEmpty(acc.Uid))
+                            {
+                                string accProfile = System.IO.Path.Combine(profilePath, acc.Uid);
+                                if (System.IO.Directory.Exists(accProfile))
+                                {
+                                    try { System.IO.Directory.Delete(accProfile, true); } catch { }
+                                }
+                            }
+                            Accounts.Remove(acc);
+                        }
+                    }
+                    finally
+                    {
+                        _isBulkOperation = false;
                     }
                     SaveAccounts();
                     UpdateFolderStatistics();
+                    OnPropertyChanged(nameof(SelectedCount));
+                    ItemsView?.Refresh();
                     Log(isAllFolder
                         ? "System: Deleted all accounts."
                         : $"System: Deleted all accounts in folder '{SelectedFolder}'.");
@@ -1014,10 +1030,22 @@ namespace FPlusClone.ViewModels
                     catch { /* file lỗi thì bắt đầu list mới */ }
                 }
 
-                // Append các bản ghi mới
+                // Append các bản ghi mới và tự cập nhật Note theo folder trước khi xóa
                 var now = DateTime.Now;
                 foreach (var acc in accounts)
                 {
+                    string previousFolder = string.IsNullOrWhiteSpace(acc.Folder) ? "default" : acc.Folder.Trim();
+                    string currentNote = acc.Note?.Trim() ?? "";
+                    if (string.IsNullOrEmpty(currentNote))
+                    {
+                        acc.Note = previousFolder;
+                    }
+                    else if (!currentNote.Equals(previousFolder, StringComparison.OrdinalIgnoreCase)
+                             && !currentNote.StartsWith(previousFolder + " | ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        acc.Note = $"{previousFolder} | {currentNote}";
+                    }
+
                     existingRecords.Add(new DeletedAccountRecord
                     {
                         DeletedAt = now,
