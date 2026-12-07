@@ -118,14 +118,6 @@ def is_checkpoint(driver):
     # Kiểm tra ngay nếu nằm trong danh sách checkpoint cứng đã biết
     for cp_id in HARD_CHECKPOINT_IDS:
         if cp_id in url:
-            if not getattr(driver, "_hard_cp_notified", False):
-                try:
-                    from utils.bot_telegram import send_telegram_message
-                    msg = f"🚨 <b>PHÁT HIỆN CHECKPOINT</b> 🚨\n\n🌐 <b>ID:</b> <code>{cp_id}</code>\n🔗 <b>URL:</b> {url}"
-                    send_telegram_message(msg)
-                    driver._hard_cp_notified = True
-                except Exception as e:
-                    print(f"Lỗi gửi tele: {e}")
             return True
             
     if "checkpoint" in url or "suspended" in url:
@@ -331,12 +323,6 @@ def check_and_handle_checkpoint(driver, uid, context="", task_config=None):
                 print(f"[{uid}] {tag}🚨 PHÁT HIỆN CHECKPOINT CỨNG -> Dừng tài khoản.")
                 print(f"[{uid}] UI_STATUS|Die")
                 print(f"[{uid}] UI_REMOVE|{uid}")
-                try:
-                    from utils.bot_telegram import send_telegram_message
-                    msg = f"🚨 <b>PHÁT HIỆN CHECKPOINT</b> 🚨\n\n👤 <b>UID:</b> <code>{uid}</code>\n📍 <b>Vị trí:</b> {context}\n🔗 <b>URL:</b> {current_url}"
-                    send_telegram_message(msg)
-                except Exception:
-                    pass
 
                 # --- Kiểm tra điều kiện Tạm dừng tool khi die ---
                 with CHECKPOINT_LOCK:
