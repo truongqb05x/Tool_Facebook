@@ -7,6 +7,36 @@ from actions.utils.like_actions import random_like_post
 from actions.warmup_tasks import execute_warmup_task
 
 
+def _has_no_more_posts_card(driver):
+    """Kiểm tra khối div 'Không còn bài viết nào' khi lướt hết Bảng feed trang chủ."""
+    try:
+        return bool(driver.execute_script("""
+            const articles = document.querySelectorAll('div[role="article"]');
+            for (const el of articles) {
+                const rect = el.getBoundingClientRect();
+                if (rect.width === 0 && rect.height === 0) continue;
+                const h3 = el.querySelector('h3');
+                const heading = (h3 ? h3.innerText : '').trim().toLowerCase();
+                const text = (el.innerText || '').toLowerCase();
+                const hasFriendsLink = !!el.querySelector('a[role="link"][href*="/friends/"]');
+                if (
+                    heading.includes('không còn bài viết nào') ||
+                    heading.includes('no more posts') ||
+                    (hasFriendsLink && (
+                        text.includes('không còn bài viết nào') ||
+                        text.includes('thêm bạn bè để xem nhiều bài viết hơn') ||
+                        text.includes('no more posts')
+                    ))
+                ) {
+                    return true;
+                }
+            }
+            return false;
+        """))
+    except Exception:
+        return False
+
+
 def warm_up_account(driver, uid, warmup_time=None, cfg=None):
     if warmup_time is None:
         warmup_time = random.randint(120, 240) # 2-4 phút
@@ -77,6 +107,7 @@ def warm_up_account(driver, uid, warmup_time=None, cfg=None):
         err_msg = str(e).split('\n')[0] if str(e) else "Lỗi không xác định"
         print(f"[{uid}] [-] Lỗi tải trang chủ: {err_msg}")
     
+    last_feed_reload_time = 0
     while (time.time() - start_time) < warmup_time:
         if task_times and time.time() > task_times[-1]:
             task_to_run = pending_tasks.pop()
@@ -88,6 +119,19 @@ def warm_up_account(driver, uid, warmup_time=None, cfg=None):
                 driver.get(url)
                 time.sleep(3)
             except: pass
+
+        # Nếu gặp khối "Không còn bài viết nào" khi lướt trang chủ thì reload lại trang
+        if (time.time() - last_feed_reload_time) >= 20 and _has_no_more_posts_card(driver):
+            print(f"[{uid}] 🔄 Gặp thông báo 'Không còn bài viết nào' trên trang chủ -> Reload lại trang...")
+            try:
+                driver.get(url)
+                time.sleep(3)
+                driver.execute_script("window.scrollTo(0, 0);")
+            except Exception:
+                pass
+            last_feed_reload_time = time.time()
+            continue
+
         scroll_amount = random.randint(400, 800)
         try:
             driver.execute_script(f"window.scrollBy(0, {scroll_amount});")
