@@ -5,7 +5,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException
 from config.config import *
-
+import time
 def get_random_image(folder):
     if not os.path.exists(folder):
         raise Exception(f" Thư mục không tồn tại: {folder}")
@@ -128,7 +128,7 @@ def upload_avatar_and_status(driver, wait, avatar_folder, stt_file, is_skip_if_h
 
         # 7️⃣ Chờ dialog đóng = lưu xong
         wait.until(EC.invisibility_of_element(dialog))
-
+        time.sleep(5)
         print(" HOÀN TẤT: Đã cập nhật avatar & status")
         return True
 

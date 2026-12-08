@@ -31,6 +31,63 @@ from utils.file_utils import read_file
 from core.task_runner import run_account_task
 from core.globals import *
 
+def _filter_available_cookies(raw_cookies):
+    """Lọc bỏ các UID đã die/checkpoint hoặc bị block trước khi chạy vòng mới."""
+    from utils.helpers import DIE_ACCOUNTS_SET, CHECKPOINT_LOCK
+    with CHECKPOINT_LOCK:
+        dead_uids = set(DIE_ACCOUNTS_SET)
+    cp_before = set(dead_uids)
+    available = [
+        c for c in raw_cookies
+        if c.split("|")[0].strip() not in dead_uids and c.split("|")[0].strip() not in BLOCKED_ACCOUNTS
+    ]
+    return available, cp_before
+
+
+def _report_cycle_summary(current_cookies, cp_before, soft_cp_uids, title=None):
+    """Tổng hợp số UID đang chạy / checkpoint cuối turn và gửi 1 thông báo về Telegram."""
+    from utils.helpers import DIE_ACCOUNTS_SET, CHECKPOINT_LOCK
+    with CHECKPOINT_LOCK:
+        cp_after = set(DIE_ACCOUNTS_SET)
+
+    current_uids = {c.split("|")[0].strip() for c in current_cookies}
+    new_hard_cp = cp_after - cp_before
+    cycle_cp_count = len(new_hard_cp) + len(soft_cp_uids)
+    removed_uids = (new_hard_cp | BLOCKED_ACCOUNTS) & current_uids
+    running_uids_count = max(0, len(current_cookies) - len(removed_uids))
+
+    cp_detail = f"{cycle_cp_count}"
+    if soft_cp_uids:
+        cp_detail = f"{cycle_cp_count} (Cứng: {len(new_hard_cp)}, Nhẹ: {len(soft_cp_uids)})"
+
+    machine_ip = "UNKNOWN"
+    try:
+        from utils.driver_utils import get_real_ip
+        machine_ip = get_real_ip()
+    except Exception:
+        pass
+    if not machine_ip or machine_ip == "UNKNOWN":
+        try:
+            import socket
+            machine_ip = socket.gethostbyname(socket.gethostname())
+        except Exception:
+            machine_ip = "UNKNOWN"
+
+    print(f" IP máy: {machine_ip} | Số UID đang chạy: {running_uids_count}/{len(current_cookies)} | Số Checkpoint: {cp_detail} (Tổng đã die: {len(cp_after)})")
+    try:
+        from utils.bot_telegram import send_telegram_message
+        header = f"<b>{title}</b>\n" if title else ""
+        msg = (
+            f"{header}"
+            f"<b>IP máy:</b> <code>{machine_ip}</code>\n\n"
+            f"- <b>Số UID đang chạy:</b> {running_uids_count}/{len(current_cookies)}\n"
+            f"- <b>Số Checkpoint:</b> {cp_detail} (Tổng đã die: {len(cp_after)})"
+        )
+        send_telegram_message(msg)
+    except Exception:
+        pass
+
+
 def run_cli():
     if sys.stdout.encoding != 'utf-8':
         try:
@@ -179,15 +236,16 @@ def run_cli():
             while cycle_count <= repeat_count:
                 #print(f"\n BẮT ĐẦU VÒNG LẶP DANH SÁCH THỨ {cycle_count}")
                 if task_config and task_config.get("SelectedAccountsInfo"):
-                    current_cookies = task_config.get("SelectedAccountsInfo")
+                    raw_cookies = task_config.get("SelectedAccountsInfo")
                 else:
-                    current_cookies = read_file(config.COOKIE_FILE)
-                    
-                if not current_cookies:
-                    print(" Danh sách tài khoản trống. Thử lại sau 30s...")
-                    time.sleep(30)
-                    continue
+                    raw_cookies = read_file(config.COOKIE_FILE)
 
+                current_cookies, cp_before = _filter_available_cookies(raw_cookies)
+                if not current_cookies:
+                    print(" Không còn tài khoản khả dụng để chạy.")
+                    break
+
+                soft_cp_uids = set()
                 batch_id = 0
                 for i in range(0, len(current_cookies), max_threads):
                     batch = current_cookies[i:i+max_threads]
@@ -196,11 +254,15 @@ def run_cli():
                         futures = []
                         for idx, cookie in enumerate(batch):
                             slot_index = idx % max_threads
-                            futures.append(executor.submit(run_account_task, cookie, slot_index, max_limit, is_edit_comment, execution_mode=3, warmup_time_sec=warmup_time_sec, cycle_count=proxy_turn, task_config=task_config))
+                            uid_in_batch = cookie.split("|")[0].strip()
+                            f = executor.submit(run_account_task, cookie, slot_index, max_limit, is_edit_comment, execution_mode=3, warmup_time_sec=warmup_time_sec, cycle_count=proxy_turn, task_config=task_config)
+                            futures.append((uid_in_batch, f))
                         
                         # Chờ các luồng trong đợt này hoàn thành
-                        for f in futures:
-                            f.result()
+                        for uid_in_batch, f in futures:
+                            res = f.result()
+                            if res == "SKIPPED_SOFT_CHECKPOINT":
+                                soft_cp_uids.add(uid_in_batch)
                     
                     accounts_processed += len(batch)
                     batch_id += 1
@@ -224,21 +286,20 @@ def run_cli():
                             except Exception as e:
                                 print(f" Lỗi khi Reset DCOM: {e}")
                 
-                print(f" Đã chạy xong 1 vòng ({len(current_cookies)} tài khoản). Nghỉ 600s trước khi lặp lại từ đầu...")
-                
-                try:
-                    from utils.bot_telegram import send_telegram_message
-                    msg = (
-                        f"✅ <b>HOÀN TẤT NUÔI TÀI KHOẢN</b> ✅\n\n"
-                        f"<b>Vòng lặp:</b> {cycle_count}\n"
-                        f" <b>Số lượng:</b> {len(current_cookies)} tài khoản"
-                    )
-                    send_telegram_message(msg)
-                except Exception as e:
-                    pass
+                _report_cycle_summary(
+                    current_cookies,
+                    cp_before,
+                    soft_cp_uids,
+                    title=f"✅ HOÀN TẤT NUÔI TÀI KHOẢN (Vòng {cycle_count})"
+                )
 
-                time.sleep(600)
+                if cycle_count < repeat_count:
+                    print(f" Đã chạy xong 1 vòng ({len(current_cookies)} tài khoản). Nghỉ 600s trước khi lặp lại từ đầu...")
+                    time.sleep(600)
                 cycle_count += 1
+                
+            print(" Đã hoàn thành cấu hình tiến trình Nuôi tài khoản.")
+            sys.exit(0)
                 
         elif choice == "2":
             # MODE 2: CREATE PROFILE & CHECK LIVE
@@ -548,11 +609,6 @@ def run_cli():
 
             cycle_count = 1
             while cycle_count <= repeat_count:
-                from utils.helpers import DIE_ACCOUNTS_SET, CHECKPOINT_LOCK
-                with CHECKPOINT_LOCK:
-                    dead_uids = set(DIE_ACCOUNTS_SET)
-                cp_before = set(dead_uids)
-
                 # print(f"\n BẮT ĐẦU VÒNG LẶP DANH SÁCH THỨ {cycle_count}/{repeat_count}")
                 if task_config and task_config.get("SelectedAccountsInfo"):
                     raw_cookies = task_config.get("SelectedAccountsInfo")
@@ -562,10 +618,7 @@ def run_cli():
                         raw_cookies = [c for c in raw_cookies if c.split("|")[0] in selected_uids]
 
                 # Lọc bỏ các UID đã die/checkpoint hoặc bị block ở các vòng trước
-                current_cookies = [
-                    c for c in raw_cookies
-                    if c.split("|")[0].strip() not in dead_uids and c.split("|")[0].strip() not in BLOCKED_ACCOUNTS
-                ]
+                current_cookies, cp_before = _filter_available_cookies(raw_cookies)
 
                 if not current_cookies:
                     print(" Không còn tài khoản khả dụng để chạy.")
@@ -630,42 +683,7 @@ def run_cli():
                             print(f" Đang chờ {delay_s}s trước khi chuyển sang đợt/tài khoản tiếp theo...")
                             time.sleep(delay_s)
 
-                with CHECKPOINT_LOCK:
-                    cp_after = set(DIE_ACCOUNTS_SET)
-                current_uids = {c.split("|")[0].strip() for c in current_cookies}
-                new_hard_cp = cp_after - cp_before
-                cycle_cp_count = len(new_hard_cp) + len(soft_cp_uids)
-                removed_uids = (new_hard_cp | BLOCKED_ACCOUNTS) & current_uids
-                running_uids_count = max(0, len(current_cookies) - len(removed_uids))
-
-                cp_detail = f"{cycle_cp_count}"
-                if soft_cp_uids:
-                    cp_detail = f"{cycle_cp_count} (Cứng: {len(new_hard_cp)}, Nhẹ: {len(soft_cp_uids)})"
-
-                machine_ip = "UNKNOWN"
-                try:
-                    from utils.driver_utils import get_real_ip
-                    machine_ip = get_real_ip()
-                except Exception:
-                    pass
-                if not machine_ip or machine_ip == "UNKNOWN":
-                    try:
-                        import socket
-                        machine_ip = socket.gethostbyname(socket.gethostname())
-                    except Exception:
-                        machine_ip = "UNKNOWN"
-
-                print(f" IP máy: {machine_ip} | Số UID đang chạy: {running_uids_count}/{len(current_cookies)} | Số Checkpoint: {cp_detail} (Tổng đã die: {len(cp_after)})")
-                try:
-                    from utils.bot_telegram import send_telegram_message
-                    msg = (
-                        f"<b>IP máy:</b> <code>{machine_ip}</code>\n\n"
-                        f"- <b>Số UID đang chạy:</b> {running_uids_count}/{len(current_cookies)}\n"
-                        f"- <b>Số Checkpoint:</b> {cp_detail} (Tổng đã die: {len(cp_after)})"
-                    )
-                    send_telegram_message(msg)
-                except Exception:
-                    pass
+                _report_cycle_summary(current_cookies, cp_before, soft_cp_uids)
 
                 if cycle_count < repeat_count:
                     print(f" Đã chạy hết vòng {cycle_count}. Nghỉ 60s trước khi vòng mới...")
