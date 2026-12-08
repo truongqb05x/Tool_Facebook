@@ -694,11 +694,6 @@
                                         <Setter.Value><tabs:TabNuoiTKView/></Setter.Value>
                                     </Setter>
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Rời nhóm">
-                                    <Setter Property="Content">
-                                        <Setter.Value><tabs:TabOutGroupView/></Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
                                 <DataTrigger Binding="{Binding SelectedTab.Header}" Value="Change Info">
                                     <Setter Property="Content">
                                         <Setter.Value><tabs:TabChangeInfoView/></Setter.Value>

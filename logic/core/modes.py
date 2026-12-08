@@ -471,56 +471,6 @@ def run_cli():
             print(" Đã hoàn thành tiến trình Login with User|Pass.")
             sys.exit(0)
 
-        elif choice == "7":
-
-            og_mode = "1"
-            og_list = []
-            
-            if task_config and "OutGroupMode" in task_config:
-                og_mode = str(task_config["OutGroupMode"] + 1)
-                og_list = task_config.get("GroupUids", [])
-                print(f" Đã nhận cấu hình từ UI: Chế độ {og_mode}, {len(og_list)} ID nhóm.")
-            else:
-                og_mode = input("👉 Chọn chế độ (1/2/3): ").strip()
-                if og_mode in ["2", "3"]:
-                    print("\n Dán danh sách GID/Link nhóm (mỗi dòng 1 cái).")
-                    print("Xong thì nhấn Enter -> Ctrl+Z -> Enter:")
-                    try:
-                        raw_input = sys.stdin.read()
-                        og_list = [x.strip() for x in raw_input.splitlines() if x.strip()]
-                        print(f" Đã nhận {len(og_list)} ID nhóm.")
-                    except EOFError: pass
-
-            if task_config and task_config.get("SelectedAccountsInfo"):
-                current_cookies = task_config.get("SelectedAccountsInfo")
-            else:
-                current_cookies = read_file(config.COOKIE_FILE)
-
-            if not current_cookies:
-                print(" Danh sách tài khoản trống.")
-                sys.exit(0)
-
-            #print(f" BẮT ĐẦU CHẾ ĐỘ 7: Out Group ({max_threads} luồng)")
-            batch_id = 0
-            for i in range(0, len(current_cookies), max_threads):
-                batch = current_cookies[i:i+max_threads]
-                proxy_turn = f"1_{batch_id}"
-                #print(f"\n Đang chạy đợt {batch_id + 1} (gồm {len(batch)} tài khoản)...")
-                with ThreadPoolExecutor(max_workers=max_threads) as executor:
-                    futures = []
-                    for idx, cookie in enumerate(batch):
-                        slot_index = idx % max_threads
-                        futures.append(executor.submit(run_account_task, cookie, slot_index, max_limit, is_edit_comment, 
-                                        execution_mode=7, out_group_mode=og_mode, out_group_list=og_list, cycle_count=proxy_turn, task_config=task_config))
-                    for f in futures:
-                        f.result()
-                batch_id += 1
-                if batch_id > 0:
-                    print("UI_CLEAR_LOG")
-            
-            print(f" Đã chạy xong toàn bộ danh sách. Dừng chương trình.")
-            sys.exit(0)
-
         elif choice == "10":
             # MODE 10: UPLOAD AVATAR
             #print(f" BẮT ĐẦU CHẾ ĐỘ 10: Upload Avatar ({max_threads} luồng)")

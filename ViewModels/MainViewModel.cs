@@ -258,7 +258,6 @@ namespace FPlusClone.ViewModels
                 new TabViewModel { Header = "Quản lí tài khoản Fb" },
                 new TabViewModel { Header = "Comment like group" },
                 new TabViewModel { Header = "Tham gia nhóm" },
-                new TabViewModel { Header = "Rời nhóm" },
                 new TabViewModel { Header = "Nuôi tài khoản" },
                 new TabViewModel { Header = "Change Info" }
             };

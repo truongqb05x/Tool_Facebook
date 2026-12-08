@@ -14,13 +14,12 @@ from utils.helpers import get_profile_path
 from actions.feed_actions import warm_up_account
 from core.automation_service import process_group_cycle
 from actions.join_groups import join_single_group
-from actions.out_group import out_groups_by_mode
 from actions.utils.read_notifications import read_one_random_notification
 from actions.utils.chat_two_ways import run_two_way_chat
 from actions.utils.login import login_with_credentials, verify_and_relogin
 from utils.scan_group import get_joined_groups
 
-def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, group_join_list, out_group_mode, out_group_list, cycle_count, task_config, parts, win_pos, proxy_config, user_agent):
+def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_edit_comment, warmup_time_sec, group_join_list, cycle_count, task_config, parts, win_pos, proxy_config, user_agent):
     is_dead = False
     # The verify_uid function was defined locally, we need to redefine it here since mode 5 uses it
 
@@ -157,13 +156,6 @@ def dispatch_execution_mode(driver, wait, uid, execution_mode, max_comments, is_
                 delay = random.randint(min(d_min, d_max), max(d_min, d_max))
                 time.sleep(delay)
         
-        return True
-
-    if execution_mode == 7:
-        #print(f"[{uid}]  MODE 7: Rời nhóm (Out Group)...")
-        out_groups_by_mode(driver, uid, out_group_mode, out_group_list)
-        print(f"[{uid}]  MODE 7: Hoàn thành.")
-        print(f"[{uid}] UI_PROGRESS_SUCCESS")
         return True
 
     if execution_mode == 10:
