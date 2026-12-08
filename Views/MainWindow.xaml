@@ -556,10 +556,15 @@
                                     </MenuItem>
                                 </MenuItem>
                                 <MenuItem Header="Xóa">
-                                    <MenuItem Header="Xóa dòng chọn" Command="{Binding DeleteSelectedAccountsCommand}" 
+                                    <MenuItem Header="Xóa tài khoản &amp; profile" Command="{Binding DeleteSelectedAccountsCommand}" 
+                                              CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
+                                    <MenuItem Header="Xóa dữ liệu" Command="{Binding DeleteSelectedDataCommand}" 
                                               CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
                                     <MenuItem Header="Xóa profile" Command="{Binding DeleteSelectedProfilesCommand}" 
                                               CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
+                                    <MenuItem Header="Xóa vĩnh viễn" Command="{Binding DeleteSelectedPermanentlyCommand}" 
+                                              CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}, Path=PlacementTarget.SelectedItems}"/>
+                                    <Separator/>
                                     <MenuItem Header="Xóa tất cả" Command="{Binding DeleteAllAccountsCommand}"/>
                                 </MenuItem>
                                 <Separator/>

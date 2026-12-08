@@ -170,7 +170,9 @@ namespace FPlusClone.ViewModels
         public ICommand ImportFromFileCommand { get; }
         public ICommand DeleteFolderCommand { get; }
         public ICommand DeleteSelectedAccountsCommand { get; }
+        public ICommand DeleteSelectedDataCommand { get; }
         public ICommand DeleteSelectedProfilesCommand { get; }
+        public ICommand DeleteSelectedPermanentlyCommand { get; }
         public ICommand DeleteAllAccountsCommand { get; }
         public ICommand RestoreSelectedAccountsCommand { get; }
         public ICommand ShowCopyCustomCommand { get; }
@@ -440,162 +442,134 @@ namespace FPlusClone.ViewModels
 
             DeleteSelectedAccountsCommand = new RelayCommand(obj =>
             {
-                if (obj is IList selectedItems)
+                var itemsToRemove = GetSelectedAccountsFromParam(obj);
+                if (itemsToRemove.Count == 0) return;
+
+                string confirmMsg = IsShowingDeletedAccounts
+                    ? $"Bạn có chắc chắn muốn xóa vĩnh viễn {itemsToRemove.Count} tài khoản đã chọn (bao gồm profile Chrome) khỏi 'Tài khoản đã xóa' không?"
+                    : $"Bạn có chắc chắn muốn xóa {itemsToRemove.Count} tài khoản đã chọn (xóa profile Chrome và chuyển tài khoản vào 'Tài khoản đã xóa') không?";
+
+                var result = System.Windows.MessageBox.Show(
+                    confirmMsg,
+                    "Xác nhận xóa tài khoản & profile",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Question);
+
+                if (result == System.Windows.MessageBoxResult.Yes)
                 {
-                    var itemsToRemove = selectedItems.Cast<FacebookAccount>().Distinct().ToList();
-                    if (itemsToRemove.Count > 0)
-                    {
-                        var result = System.Windows.MessageBox.Show(
-                            $"Bạn có chắc chắn muốn xóa {itemsToRemove.Count} tài khoản đã chọn không?",
-                            "Xác nhận xóa",
-                            System.Windows.MessageBoxButton.YesNo,
-                            System.Windows.MessageBoxImage.Question);
+                    ExecuteBulkDeleteAccounts(
+                        itemsToRemove,
+                        deleteProfiles: true,
+                        backupToDeleted: !IsShowingDeletedAccounts,
+                        backupReason: "Xóa chọn",
+                        progressMessage: "Đang xóa tài khoản & profile...",
+                        logLabel: $"Deleted {itemsToRemove.Count} account(s) & profile(s)");
+                }
+            });
 
-                        if (result == System.Windows.MessageBoxResult.Yes)
-                        {
-                            _isBulkOperation = true;
-                            if (!IsShowingDeletedAccounts)
-                            {
-                                BackupDeletedAccounts(itemsToRemove, "Xóa chọn");
-                            }
-                            IsLoading = true;
-                            ProgressMessage = "Đang xóa tài khoản...";
-                            ProgressTotal = itemsToRemove.Count;
-                            ProgressCurrent = 0;
+            DeleteSelectedDataCommand = new RelayCommand(obj =>
+            {
+                var itemsToRemove = GetSelectedAccountsFromParam(obj);
+                if (itemsToRemove.Count == 0) return;
 
-                            System.Threading.Tasks.Task.Run(() =>
-                            {
-                                try
-                                {
-                                    var settings = Views.SettingsViewModel.Load();
-                                    string profilePath = settings?.ProfilePath ?? "";
-                                    
-                                    for (int i = 0; i < itemsToRemove.Count; i++)
-                                    {
-                                        var acc = itemsToRemove[i];
-                                        
-                                        // Xóa profile Chrome
-                                        if (!string.IsNullOrEmpty(profilePath) && !string.IsNullOrEmpty(acc.Uid))
-                                        {
-                                            string accProfile = System.IO.Path.Combine(profilePath, acc.Uid);
-                                            if (System.IO.Directory.Exists(accProfile))
-                                            {
-                                                try { System.IO.Directory.Delete(accProfile, true); } catch { }
-                                            }
-                                        }
+                string confirmMsg = IsShowingDeletedAccounts
+                    ? $"Bạn có chắc chắn muốn xóa dữ liệu {itemsToRemove.Count} tài khoản đã chọn khỏi 'Tài khoản đã xóa' (giữ nguyên profile Chrome) không?"
+                    : $"Bạn có chắc chắn muốn xóa dữ liệu {itemsToRemove.Count} tài khoản đã chọn (giữ nguyên thư mục profile Chrome và chuyển tài khoản vào 'Tài khoản đã xóa') không?";
 
-                                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                                        {
-                                            Accounts.Remove(acc);
-                                            ProgressCurrent = i + 1;
-                                        });
-                                        if (itemsToRemove.Count < 100) System.Threading.Thread.Sleep(5);
-                                    }
-                                }
-                                finally
-                                {
-                                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                                    {
-                                        _isBulkOperation = false;
-                                        IsLoading = false;
-                                        SaveAccounts();
-                                        UpdateFolderStatistics();
-                                        OnPropertyChanged(nameof(SelectedCount));
-                                        ItemsView?.Refresh();
-                                        Log($"System: Deleted {itemsToRemove.Count} highlighted accounts.");
-                                    });
-                                }
-                            });
-                        }
-                    }
+                var result = System.Windows.MessageBox.Show(
+                    confirmMsg,
+                    "Xác nhận xóa dữ liệu",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Question);
+
+                if (result == System.Windows.MessageBoxResult.Yes)
+                {
+                    ExecuteBulkDeleteAccounts(
+                        itemsToRemove,
+                        deleteProfiles: false,
+                        backupToDeleted: !IsShowingDeletedAccounts,
+                        backupReason: "Xóa dữ liệu",
+                        progressMessage: "Đang xóa dữ liệu tài khoản...",
+                        logLabel: $"Deleted data for {itemsToRemove.Count} account(s) (kept profiles)");
                 }
             });
 
             DeleteSelectedProfilesCommand = new RelayCommand(obj =>
             {
-                if (obj is IList selectedItems)
+                var items = GetSelectedAccountsFromParam(obj);
+                if (items.Count == 0) return;
+
+                var result = System.Windows.MessageBox.Show(
+                    $"Bạn có chắc chắn muốn xóa profile của {items.Count} tài khoản đã chọn không?",
+                    "Xác nhận xóa profile",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Question);
+
+                if (result == System.Windows.MessageBoxResult.Yes)
                 {
-                    var items = selectedItems.Cast<FacebookAccount>().Distinct().ToList();
-                    if (items.Count > 0)
+                    _isBulkOperation = true;
+                    IsLoading = true;
+                    ProgressMessage = "Đang xóa profile...";
+                    ProgressTotal = items.Count;
+                    ProgressCurrent = 0;
+
+                    System.Threading.Tasks.Task.Run(() =>
                     {
-                        var result = System.Windows.MessageBox.Show(
-                            $"Bạn có chắc chắn muốn xóa profile của {items.Count} tài khoản đã chọn không?",
-                            "Xác nhận xóa profile",
-                            System.Windows.MessageBoxButton.YesNo,
-                            System.Windows.MessageBoxImage.Question);
-
-                        if (result == System.Windows.MessageBoxResult.Yes)
+                        int deletedCount = 0;
+                        try
                         {
-                            _isBulkOperation = true;
-                            IsLoading = true;
-                            ProgressMessage = "Đang xóa profile...";
-                            ProgressTotal = items.Count;
-                            ProgressCurrent = 0;
-
-                            System.Threading.Tasks.Task.Run(() =>
+                            var candidateDirs = GetProfileCandidateDirs();
+                            for (int i = 0; i < items.Count; i++)
                             {
-                                int deletedCount = 0;
-                                try
+                                var acc = items[i];
+                                bool deleted = DeleteAccountProfiles(acc, candidateDirs);
+                                if (deleted) deletedCount++;
+
+                                System.Windows.Application.Current.Dispatcher.Invoke(() =>
                                 {
-                                    var settings = Views.SettingsViewModel.Load();
-                                    string profilePath = settings?.ProfilePath ?? "";
+                                    acc.Status = deleted ? "Đã xóa profile" : "Không có profile";
+                                    ProgressCurrent = i + 1;
+                                });
 
-                                    var candidateDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                    if (!string.IsNullOrEmpty(profilePath)) candidateDirs.Add(profilePath);
-                                    candidateDirs.Add(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "profiles"));
-                                    candidateDirs.Add(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "profiles"));
-
-                                    for (int i = 0; i < items.Count; i++)
-                                    {
-                                        var acc = items[i];
-                                        string targetId = !string.IsNullOrEmpty(acc.Uid) ? acc.Uid : acc.UserName;
-                                        bool deleted = false;
-
-                                        if (!string.IsNullOrEmpty(targetId))
-                                        {
-                                            foreach (var dir in candidateDirs)
-                                            {
-                                                if (System.IO.Directory.Exists(dir))
-                                                {
-                                                    string accProfile = System.IO.Path.Combine(dir, targetId);
-                                                    if (System.IO.Directory.Exists(accProfile))
-                                                    {
-                                                        try
-                                                        {
-                                                            System.IO.Directory.Delete(accProfile, true);
-                                                            deleted = true;
-                                                        }
-                                                        catch { }
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        if (deleted) deletedCount++;
-
-                                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                                        {
-                                            acc.Status = deleted ? "Đã xóa profile" : "Không có profile";
-                                            ProgressCurrent = i + 1;
-                                        });
-
-                                        if (items.Count < 100) System.Threading.Thread.Sleep(5);
-                                    }
-                                }
-                                finally
-                                {
-                                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                                    {
-                                        _isBulkOperation = false;
-                                        IsLoading = false;
-                                        SaveAccounts();
-                                        ItemsView?.Refresh();
-                                        Log($"System: Deleted {deletedCount} profiles for {items.Count} accounts.");
-                                    });
-                                }
+                                if (items.Count < 100) System.Threading.Thread.Sleep(5);
+                            }
+                        }
+                        finally
+                        {
+                            System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                            {
+                                _isBulkOperation = false;
+                                IsLoading = false;
+                                SaveAccounts();
+                                ItemsView?.Refresh();
+                                Log($"System: Deleted {deletedCount} profiles for {items.Count} accounts.");
                             });
                         }
-                    }
+                    });
+                }
+            });
+
+            DeleteSelectedPermanentlyCommand = new RelayCommand(obj =>
+            {
+                var itemsToRemove = GetSelectedAccountsFromParam(obj);
+                if (itemsToRemove.Count == 0) return;
+
+                var result = System.Windows.MessageBox.Show(
+                    $"CẢNH BÁO: Bạn sắp xóa VĨNH VIỄN {itemsToRemove.Count} tài khoản đã chọn (xóa cả dữ liệu lẫn profile Chrome và KHÔNG lưu vào mục 'Tài khoản đã xóa').\n\nHành động này không thể khôi phục. Bạn có chắc chắn muốn tiếp tục không?",
+                    "Xác nhận xóa vĩnh viễn",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Warning,
+                    System.Windows.MessageBoxResult.No);
+
+                if (result == System.Windows.MessageBoxResult.Yes)
+                {
+                    ExecuteBulkDeleteAccounts(
+                        itemsToRemove,
+                        deleteProfiles: true,
+                        backupToDeleted: false,
+                        backupReason: null,
+                        progressMessage: "Đang xóa vĩnh viễn tài khoản...",
+                        logLabel: $"Permanently deleted {itemsToRemove.Count} account(s) & profile(s) (no backup)");
                 }
             });
 
@@ -628,20 +602,11 @@ namespace FPlusClone.ViewModels
                         {
                             BackupDeletedAccounts(accountsToDelete, isAllFolder ? "Xóa tất cả" : $"Xóa folder '{SelectedFolder}'");
                         }
-                        var settings = Views.SettingsViewModel.Load();
-                        string profilePath = settings?.ProfilePath ?? "";
+                        var candidateDirs = GetProfileCandidateDirs();
 
                         foreach (var acc in accountsToDelete)
                         {
-                            // Xóa profile Chrome
-                            if (!string.IsNullOrEmpty(profilePath) && !string.IsNullOrEmpty(acc.Uid))
-                            {
-                                string accProfile = System.IO.Path.Combine(profilePath, acc.Uid);
-                                if (System.IO.Directory.Exists(accProfile))
-                                {
-                                    try { System.IO.Directory.Delete(accProfile, true); } catch { }
-                                }
-                            }
+                            DeleteAccountProfiles(acc, candidateDirs);
                             Accounts.Remove(acc);
                         }
                     }
@@ -927,7 +892,11 @@ namespace FPlusClone.ViewModels
                         var recordsToKeep = new List<DeletedAccountRecord>();
                         foreach (var acc in Accounts)
                         {
-                            var existing = existingRecords.FirstOrDefault(r => r.Account?.Uid == acc.Uid);
+                            var existing = existingRecords.FirstOrDefault(r =>
+                                r.Account != null && (
+                                    (!string.IsNullOrEmpty(acc.Uid) && r.Account.Uid == acc.Uid) ||
+                                    (!string.IsNullOrEmpty(acc.UserName) && r.Account.UserName == acc.UserName)
+                                ));
                             if (existing != null)
                             {
                                 existing.Account = acc;
@@ -1007,6 +976,105 @@ namespace FPlusClone.ViewModels
         }
 
 
+
+        private List<FacebookAccount> GetSelectedAccountsFromParam(object obj)
+        {
+            var selected = (obj as IList)?.Cast<FacebookAccount>().Distinct().ToList();
+            if (selected != null && selected.Count > 0) return selected;
+            return Accounts?.Where(a => a.IsSelected).ToList() ?? new List<FacebookAccount>();
+        }
+
+        private HashSet<string> GetProfileCandidateDirs()
+        {
+            var settings = Views.SettingsViewModel.Load();
+            string profilePath = settings?.ProfilePath ?? "";
+
+            var candidateDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(profilePath)) candidateDirs.Add(profilePath);
+            candidateDirs.Add(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "profiles"));
+            candidateDirs.Add(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "profiles"));
+            return candidateDirs;
+        }
+
+        private bool DeleteAccountProfiles(FacebookAccount acc, HashSet<string> candidateDirs)
+        {
+            string targetId = !string.IsNullOrEmpty(acc?.Uid) ? acc.Uid : acc?.UserName;
+            if (string.IsNullOrEmpty(targetId)) return false;
+
+            bool deleted = false;
+            foreach (var dir in candidateDirs)
+            {
+                if (!System.IO.Directory.Exists(dir)) continue;
+                string accProfile = System.IO.Path.Combine(dir, targetId);
+                if (System.IO.Directory.Exists(accProfile))
+                {
+                    try
+                    {
+                        System.IO.Directory.Delete(accProfile, true);
+                        deleted = true;
+                    }
+                    catch { }
+                }
+            }
+            return deleted;
+        }
+
+        private void ExecuteBulkDeleteAccounts(
+            List<FacebookAccount> itemsToRemove,
+            bool deleteProfiles,
+            bool backupToDeleted,
+            string backupReason,
+            string progressMessage,
+            string logLabel)
+        {
+            if (itemsToRemove == null || itemsToRemove.Count == 0) return;
+
+            _isBulkOperation = true;
+            if (backupToDeleted)
+            {
+                BackupDeletedAccounts(itemsToRemove, backupReason ?? "Xóa chọn");
+            }
+            IsLoading = true;
+            ProgressMessage = progressMessage;
+            ProgressTotal = itemsToRemove.Count;
+            ProgressCurrent = 0;
+
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    var candidateDirs = deleteProfiles ? GetProfileCandidateDirs() : null;
+                    for (int i = 0; i < itemsToRemove.Count; i++)
+                    {
+                        var acc = itemsToRemove[i];
+                        if (deleteProfiles && candidateDirs != null)
+                        {
+                            DeleteAccountProfiles(acc, candidateDirs);
+                        }
+
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            Accounts.Remove(acc);
+                            ProgressCurrent = i + 1;
+                        });
+                        if (itemsToRemove.Count < 100) System.Threading.Thread.Sleep(5);
+                    }
+                }
+                finally
+                {
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        _isBulkOperation = false;
+                        IsLoading = false;
+                        SaveAccounts();
+                        UpdateFolderStatistics();
+                        OnPropertyChanged(nameof(SelectedCount));
+                        ItemsView?.Refresh();
+                        Log($"System: {logLabel}.");
+                    });
+                }
+            });
+        }
 
         /// <summary>
         /// Lưu danh sách tài khoản bị xóa vào file backup riêng (append, không ghi đè).
@@ -1492,56 +1560,171 @@ namespace FPlusClone.ViewModels
         }
 
 
+        private static FacebookAccount FindMatchingAccount(IEnumerable<FacebookAccount> pool, FacebookAccount target)
+        {
+            string targetUid = target?.Uid?.Trim();
+            string targetUser = target?.UserName?.Trim();
+            return pool.FirstOrDefault(a =>
+                (!string.IsNullOrEmpty(targetUid) && string.Equals(a.Uid?.Trim(), targetUid, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(targetUser) && string.Equals(a.UserName?.Trim(), targetUser, StringComparison.OrdinalIgnoreCase)));
+        }
+
         private void MergeAccounts(List<FacebookAccount> newAccounts)
         {
+            if (newAccounts == null || newAccounts.Count == 0) return;
+
             string targetFolder = (SelectedFolder != "All Folder" && !string.IsNullOrEmpty(SelectedFolder)) ? SelectedFolder : "default";
-            foreach (var acc in newAccounts) acc.Folder = targetFolder;
             var duplicates = new List<(FacebookAccount existing, FacebookAccount incoming)>();
+            var accountsToAdd = new List<FacebookAccount>();
+
             foreach (var newAcc in newAccounts)
             {
-                var existing = Accounts.FirstOrDefault(a => (!string.IsNullOrEmpty(a.Uid) && a.Uid == newAcc.Uid) || (!string.IsNullOrEmpty(a.UserName) && a.UserName == newAcc.UserName));
-                if (existing != null) duplicates.Add((existing, newAcc));
-            }
-            if (duplicates.Count > 0)
-            {
-                if (System.Windows.MessageBox.Show($"Lọc trùng: {duplicates.Count} tài khoản đã tồn tại. Có muốn ghi đè?", "Lọc trùng", System.Windows.MessageBoxButton.YesNo) == System.Windows.MessageBoxResult.Yes)
+                if (newAcc == null) continue;
+                newAcc.Folder = targetFolder;
+
+                var existing = FindMatchingAccount(Accounts, newAcc);
+                if (existing != null)
                 {
-                    foreach (var pair in duplicates) UpdateAccountData(pair.existing, pair.incoming);
+                    int prevIdx = duplicates.FindIndex(d => ReferenceEquals(d.existing, existing));
+                    if (prevIdx >= 0)
+                    {
+                        UpdateAccountData(duplicates[prevIdx].incoming, newAcc);
+                    }
+                    else
+                    {
+                        duplicates.Add((existing, newAcc));
+                    }
+                    continue;
                 }
-                var dupIncomings = duplicates.Select(d => d.incoming).ToList();
-                newAccounts.RemoveAll(acc => dupIncomings.Contains(acc));
+
+                var pendingDup = FindMatchingAccount(accountsToAdd, newAcc);
+                if (pendingDup != null)
+                {
+                    UpdateAccountData(pendingDup, newAcc);
+                    continue;
+                }
+
+                accountsToAdd.Add(newAcc);
             }
 
-            _isBulkOperation = true; IsLoading = true; ProgressMessage = "Đang thêm..."; ProgressTotal = newAccounts.Count; ProgressCurrent = 0;
+            int updatedCount = 0;
+            if (duplicates.Count > 0)
+            {
+                var confirmResult = System.Windows.MessageBox.Show(
+                    $"Lọc trùng: {duplicates.Count} tài khoản đã tồn tại.\n\n" +
+                    "• Yes: Cập nhật & ghi đè các thông tin mới từ danh sách import (ví dụ Pass, Cookie, Token, Email, 2FA, Note...) và bổ sung thông tin cũ chưa có; giữ nguyên trường cũ nếu dữ liệu mới để trống.\n" +
+                    "• No: Bỏ qua tài khoản trùng, chỉ thêm tài khoản mới.",
+                    "Lọc trùng",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Question);
+
+                if (confirmResult == System.Windows.MessageBoxResult.Yes)
+                {
+                    _isBulkOperation = true;
+                    try
+                    {
+                        foreach (var pair in duplicates)
+                        {
+                            UpdateAccountData(pair.existing, pair.incoming);
+                        }
+                    }
+                    finally
+                    {
+                        _isBulkOperation = false;
+                    }
+                    updatedCount = duplicates.Count;
+                }
+            }
+
+            if (accountsToAdd.Count == 0)
+            {
+                if (updatedCount > 0)
+                {
+                    SaveAccounts();
+                    UpdateFolderStatistics();
+                    OnPropertyChanged(nameof(SelectedCount));
+                    ItemsView?.Refresh();
+                    Log($"System: Updated/overwrote {updatedCount} existing account(s).");
+                }
+                else
+                {
+                    Log("System: Skipped duplicate accounts. No accounts added.");
+                }
+                return;
+            }
+
+            _isBulkOperation = true;
+            IsLoading = true;
+            ProgressMessage = "Đang thêm...";
+            ProgressTotal = accountsToAdd.Count;
+            ProgressCurrent = 0;
+
             System.Threading.Tasks.Task.Run(() =>
             {
                 try
                 {
                     int startIdx = 0;
                     System.Windows.Application.Current.Dispatcher.Invoke(() => startIdx = Accounts.Count);
-                    for (int i = 0; i < newAccounts.Count; i++)
+                    for (int i = 0; i < accountsToAdd.Count; i++)
                     {
-                        var acc = newAccounts[i]; acc.Index = startIdx + i + 1;
-                        System.Windows.Application.Current.Dispatcher.Invoke(() => { Accounts.Add(acc); ProgressCurrent = i + 1; });
-                        if (newAccounts.Count < 100) System.Threading.Thread.Sleep(5);
+                        var acc = accountsToAdd[i];
+                        acc.Index = startIdx + i + 1;
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            Accounts.Add(acc);
+                            ProgressCurrent = i + 1;
+                        });
+                        if (accountsToAdd.Count < 100) System.Threading.Thread.Sleep(5);
                     }
                 }
                 finally
                 {
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => { _isBulkOperation = false; IsLoading = false; SaveAccounts(); UpdateFolderStatistics(); OnPropertyChanged(nameof(SelectedCount)); ItemsView?.Refresh(); Log($"System: Added {newAccounts.Count} accounts."); });
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        _isBulkOperation = false;
+                        IsLoading = false;
+                        SaveAccounts();
+                        UpdateFolderStatistics();
+                        OnPropertyChanged(nameof(SelectedCount));
+                        ItemsView?.Refresh();
+                        Log(updatedCount > 0
+                            ? $"System: Added {accountsToAdd.Count} account(s), updated {updatedCount} existing account(s)."
+                            : $"System: Added {accountsToAdd.Count} accounts.");
+                    });
                 }
             });
         }
 
+        private static string PreferIncomingValue(string incoming, string existing)
+            => !string.IsNullOrWhiteSpace(incoming) ? incoming : existing;
+
         private void UpdateAccountData(FacebookAccount existing, FacebookAccount incoming)
         {
-            if (!string.IsNullOrEmpty(incoming.Password)) existing.Password = incoming.Password;
-            if (!string.IsNullOrEmpty(incoming.Cookie)) existing.Cookie = incoming.Cookie;
-            if (!string.IsNullOrEmpty(incoming.Token)) existing.Token = incoming.Token;
-            if (!string.IsNullOrEmpty(incoming.TwoFA)) existing.TwoFA = incoming.TwoFA;
-            if (!string.IsNullOrEmpty(incoming.Proxy)) existing.Proxy = incoming.Proxy;
-            if (!string.IsNullOrEmpty(incoming.Note)) existing.Note = incoming.Note;
-            if (!string.IsNullOrEmpty(incoming.Language)) existing.Language = incoming.Language;
+            if (existing == null || incoming == null) return;
+
+            existing.UserName = PreferIncomingValue(incoming.UserName, existing.UserName);
+            existing.Uid = PreferIncomingValue(incoming.Uid, existing.Uid);
+            existing.Password = PreferIncomingValue(incoming.Password, existing.Password);
+            existing.Name = PreferIncomingValue(incoming.Name, existing.Name);
+            existing.Birthday = PreferIncomingValue(incoming.Birthday, existing.Birthday);
+            existing.Gender = PreferIncomingValue(incoming.Gender, existing.Gender);
+            if (incoming.Friends > 0) existing.Friends = incoming.Friends;
+            if (incoming.Groups > 0) existing.Groups = incoming.Groups;
+            existing.Cookie = PreferIncomingValue(incoming.Cookie, existing.Cookie);
+            existing.Token = PreferIncomingValue(incoming.Token, existing.Token);
+            existing.Email = PreferIncomingValue(incoming.Email, existing.Email);
+            existing.PassEmail = PreferIncomingValue(incoming.PassEmail, existing.PassEmail);
+            existing.RecoveryEmail = PreferIncomingValue(incoming.RecoveryEmail, existing.RecoveryEmail);
+            existing.TwoFA = PreferIncomingValue(incoming.TwoFA, existing.TwoFA);
+            existing.Proxy = PreferIncomingValue(incoming.Proxy, existing.Proxy);
+            existing.UserAgent = PreferIncomingValue(incoming.UserAgent, existing.UserAgent);
+            existing.Status = PreferIncomingValue(incoming.Status, existing.Status);
+            existing.Language = PreferIncomingValue(incoming.Language, existing.Language);
+            existing.Note = PreferIncomingValue(incoming.Note, existing.Note);
+            if (string.IsNullOrWhiteSpace(existing.Folder) && !string.IsNullOrWhiteSpace(incoming.Folder))
+            {
+                existing.Folder = incoming.Folder.Trim();
+            }
         }
 
         private void LoadAccounts()
