@@ -199,30 +199,6 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Up Story -->
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="Đăng Story" FontSize="12" FontWeight="SemiBold"/>
-                    <TextBlock Text="Tự động đăng story mới" FontSize="11" Foreground="#888"/>
-                    
-                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0" IsEnabled="{Binding IsUpStory}">
-                        <Border BorderBrush="#dadce0" BorderThickness="1" Background="White" Width="200" Margin="0,0,10,0">
-                            <TextBox Text="{Binding StoryFolderPath}" BorderThickness="0" Padding="5" VerticalContentAlignment="Center" Background="Transparent" ToolTip="Đường dẫn thư mục ảnh"/>
-                        </Border>
-                        <Button Content="Chọn thư mục" Click="BtnBrowseStoryFolder_Click" Width="90" Height="25" Background="#f4f5f7" BorderBrush="#dadce0" BorderThickness="1" Cursor="Hand"/>
-                    </StackPanel>
-                </StackPanel>
-                <CheckBox Grid.Column="1" IsChecked="{Binding IsUpStory}" VerticalAlignment="Center">
-                    <CheckBox.LayoutTransform>
-                        <ScaleTransform ScaleX="1.2" ScaleY="1.2"/>
-                    </CheckBox.LayoutTransform>
-                </CheckBox>
-            </Grid>
-
             <!-- Xem Story -->
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>

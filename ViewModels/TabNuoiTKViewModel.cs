@@ -135,20 +135,6 @@ namespace FPlusClone.ViewModels
             set { if (_addFriendSuggestedCount != value) { _addFriendSuggestedCount = value; OnPropertyChanged(); } }
         }
 
-        private bool _isUpStory;
-        public bool IsUpStory
-        {
-            get => _isUpStory;
-            set { if (_isUpStory != value) { _isUpStory = value; OnPropertyChanged(); } }
-        }
-
-        private string _storyFolderPath = "";
-        public string StoryFolderPath
-        {
-            get => _storyFolderPath;
-            set { if (_storyFolderPath != value) { _storyFolderPath = value; OnPropertyChanged(); } }
-        }
-
         private bool _isViewStory;
         public bool IsViewStory
         {
@@ -304,8 +290,6 @@ namespace FPlusClone.ViewModels
                 { "AcceptFriendCount", AcceptFriendCount },
                 { "IsAddFriendSuggested", IsAddFriendSuggested },
                 { "AddFriendSuggestedCount", AddFriendSuggestedCount },
-                { "IsUpStory", IsUpStory },
-                { "StoryFolderPath", StoryFolderPath },
                 { "IsViewStory", IsViewStory },
                 { "IsWatchReel", IsWatchReel },
                 { "ReelTimeMin", ReelTimeMin },
@@ -353,8 +337,6 @@ namespace FPlusClone.ViewModels
                         if (config.TryGetValue("AcceptFriendCount", out v)) AcceptFriendCount = v.GetInt32();
                         if (config.TryGetValue("IsAddFriendSuggested", out v)) IsAddFriendSuggested = v.GetBoolean();
                         if (config.TryGetValue("AddFriendSuggestedCount", out v)) AddFriendSuggestedCount = v.GetInt32();
-                        if (config.TryGetValue("IsUpStory", out v)) IsUpStory = v.GetBoolean();
-                        if (config.TryGetValue("StoryFolderPath", out v)) StoryFolderPath = v.GetString();
                         if (config.TryGetValue("IsViewStory", out v)) IsViewStory = v.GetBoolean();
                         if (config.TryGetValue("IsWatchReel", out v)) IsWatchReel = v.GetBoolean();
                         if (config.TryGetValue("ReelTimeMin", out v)) ReelTimeMin = v.GetInt32();
@@ -424,8 +406,6 @@ namespace FPlusClone.ViewModels
                 AcceptFriendCount = AcceptFriendCount,
                 IsAddFriendSuggested = IsAddFriendSuggested,
                 AddFriendSuggestedCount = AddFriendSuggestedCount,
-                IsUpStory = IsUpStory,
-                StoryFolderPath = StoryFolderPath,
                 IsViewStory = IsViewStory,
                 
                 IsWatchReel = IsWatchReel,

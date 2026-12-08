@@ -79,8 +79,6 @@ def warm_up_account(driver, uid, warmup_time=None, cfg=None):
                 pending_tasks.append("accept_friend")
         if cfg.get("IsAddFriendSuggested", False):
             pending_tasks.append("add_friend_suggested")
-        if cfg.get("IsUpStory", False):
-            pending_tasks.append("up_story")
         if cfg.get("IsViewStory", False):
             pending_tasks.append("view_story")
         if cfg.get("IsWatchReel", False):
@@ -138,8 +136,6 @@ def warm_up_account(driver, uid, warmup_time=None, cfg=None):
         except Exception:
             pass
         time.sleep(random.uniform(4, 9))
-        
-
         
         # Logic like bài viết
         if is_like_post and 'next_like_time' not in locals():

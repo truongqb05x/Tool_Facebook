@@ -8,7 +8,6 @@ from config.config import TARGET_UIDS, FALLBACK_TOKEN
 from utils.file_utils import get_valid_tokens_from_accounts, remove_token_from_accounts
 from actions.utils.chapnhan_add import accept_friends
 from actions.utils.add_frend import add_suggested_friends
-from actions.utils.story.up_story import up_story, can_up_story, record_story
 from actions.utils.story.view_story import view_story
 from actions.utils.reels import watch_reels
 from actions.utils.Post import can_post, record_post, post_manual_content, get_random_post
@@ -32,19 +31,6 @@ def execute_warmup_task(task_name, driver, uid, cfg):
             add_suggested_friends(driver, uid, count)
         except Exception as e:
             print(f"[{uid}] Lỗi khi chạy Kết bạn gợi ý: {e}")
-    elif task_name == "up_story":
-        try:
-            allowed, reason = can_up_story(uid)
-            if not allowed:
-                print(f"[{uid}] ⏭ Bỏ qua Đăng Story: {reason}")
-            else:
-                print(f"[{uid}] Chạy chức năng Đăng Story...")
-                story_folder = cfg.get("StoryFolderPath", "").strip()
-                success = up_story(driver, uid, image_folder=story_folder if story_folder else None)
-                if success:
-                    record_story(uid)
-        except Exception as e:
-            print(f"[{uid}] Lỗi khi chạy Đăng Story: {e}")
     elif task_name == "view_story":
         try:
             print(f"[{uid}] Chạy chức năng Xem Story...")
