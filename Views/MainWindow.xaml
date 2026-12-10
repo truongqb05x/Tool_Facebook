@@ -318,7 +318,7 @@
                                     </Style>
                                 </WrapPanel.Style>
                                 <TextBlock Text="Lọc:" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <ComboBox ItemsSource="{Binding Statuses}" SelectedItem="{Binding SelectedStatus}" Width="100" Margin="0,0,5,0"/>
+                                <ComboBox ItemsSource="{Binding Statuses}" SelectedItem="{Binding SelectedStatus}" Width="120" Margin="0,0,5,0"/>
                                 <ComboBox ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}" Width="120" Margin="0,0,2,0"/>
                                 <Button Content="Xóa" Style="{StaticResource ModernButton}" Background="#d93025" 
                                         Command="{Binding DeleteFolderCommand}" Width="50" Margin="0,0,5,0"/>

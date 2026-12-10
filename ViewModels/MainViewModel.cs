@@ -21,6 +21,8 @@ namespace FPlusClone.ViewModels
         private ObservableCollection<FacebookAccount> _accounts = new ObservableCollection<FacebookAccount>();
         private bool _isBulkOperation = false;
         private bool _isBulkSelecting = false;  // suppress SelectedCount spam khi select all
+        private bool _isUpdatingStatuses = false;
+        private const string EmptyStatusFilterLabel = "(Trống)";
         private readonly string _filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "accounts.json");
         private readonly string _backupFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "accounts_deleted_backup.json");
 
@@ -44,6 +46,7 @@ namespace FPlusClone.ViewModels
                     ItemsView = new ListCollectionView(_accounts ?? new ObservableCollection<FacebookAccount>());
                     ItemsView.Filter = FilterAccounts;
                     OnPropertyChanged(nameof(ItemsView));
+                    UpdateAvailableStatuses();
                 }
             }
         }
@@ -65,6 +68,7 @@ namespace FPlusClone.ViewModels
             {
                 SaveAccounts();
                 UpdateFolderStatistics();
+                UpdateAvailableStatuses();
                 OnPropertyChanged(nameof(SelectedCount));
                 ItemsView?.Refresh();
             }
@@ -131,7 +135,18 @@ namespace FPlusClone.ViewModels
         public string SelectedFolder { get => _selectedFolder; set { if (SetProperty(ref _selectedFolder, value)) ItemsView?.Refresh(); } }
 
         private string _selectedStatus = "All Status";
-        public string SelectedStatus { get => _selectedStatus; set { if (SetProperty(ref _selectedStatus, value)) ItemsView?.Refresh(); } }
+        public string SelectedStatus
+        {
+            get => _selectedStatus;
+            set
+            {
+                string normalized = string.IsNullOrEmpty(value) ? "All Status" : value;
+                if (SetProperty(ref _selectedStatus, normalized) && !_isUpdatingStatuses)
+                {
+                    ItemsView?.Refresh();
+                }
+            }
+        }
 
         private string _searchText;
         public string SearchText { get => _searchText; set { if (SetProperty(ref _searchText, value)) ItemsView?.Refresh(); } }
@@ -240,6 +255,7 @@ namespace FPlusClone.ViewModels
             {
                 _isBulkOperation = false;
                 UpdateFolderStatistics();
+                UpdateAvailableStatuses();
                 OnPropertyChanged(nameof(SelectedCount));
             }
         }
@@ -262,7 +278,7 @@ namespace FPlusClone.ViewModels
                 new TabViewModel { Header = "Change Info" }
             };
 
-            Statuses = new ObservableCollection<string> { "All Status", "Live", "Confirm Email", "Checkpoint" };
+            Statuses = new ObservableCollection<string> { "All Status" };
             DebugLogs = new ObservableCollection<string>
             {
                 $"[{DateTime.Now:HH:mm:ss}] Application started successfully.",
@@ -540,6 +556,7 @@ namespace FPlusClone.ViewModels
                                 _isBulkOperation = false;
                                 IsLoading = false;
                                 SaveAccounts();
+                                UpdateAvailableStatuses();
                                 ItemsView?.Refresh();
                                 Log($"System: Deleted {deletedCount} profiles for {items.Count} accounts.");
                             });
@@ -615,6 +632,7 @@ namespace FPlusClone.ViewModels
                     }
                     SaveAccounts();
                     UpdateFolderStatistics();
+                    UpdateAvailableStatuses();
                     OnPropertyChanged(nameof(SelectedCount));
                     ItemsView?.Refresh();
                     Log(isAllFolder
@@ -835,7 +853,11 @@ namespace FPlusClone.ViewModels
             if (obj is FacebookAccount acc)
             {
                 bool folderMatch = SelectedFolder == "All Folder" || acc.Folder == SelectedFolder;
-                bool statusMatch = SelectedStatus == "All Status" || acc.Status == SelectedStatus;
+                bool statusMatch = SelectedStatus == "All Status"
+                    || string.IsNullOrEmpty(SelectedStatus)
+                    || (SelectedStatus == EmptyStatusFilterLabel
+                        ? string.IsNullOrWhiteSpace(acc.Status)
+                        : string.Equals(acc.Status?.Trim(), SelectedStatus, StringComparison.OrdinalIgnoreCase));
                 if (string.IsNullOrEmpty(SearchText)) return folderMatch && statusMatch;
                 var terms = SearchText.Split(new[] { '\r', '\n', ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim().ToLower());
                 bool textMatch = false;
@@ -862,6 +884,66 @@ namespace FPlusClone.ViewModels
             {
                 SaveAccounts();
                 if (e.PropertyName == nameof(FacebookAccount.Folder)) UpdateFolderStatistics();
+                else if (e.PropertyName == nameof(FacebookAccount.Status))
+                {
+                    UpdateAvailableStatuses();
+                    ItemsView?.Refresh();
+                }
+            }
+        }
+
+        private void UpdateAvailableStatuses()
+        {
+            if (_isBulkOperation || Accounts == null || Statuses == null) return;
+
+            var distinct = Accounts
+                .Select(a => a.Status?.Trim())
+                .Where(s => !string.IsNullOrEmpty(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            bool hasEmptyStatus = Accounts.Any(a => string.IsNullOrWhiteSpace(a.Status));
+
+            var nextStatuses = new List<string> { "All Status" };
+            nextStatuses.AddRange(distinct);
+            if (hasEmptyStatus)
+            {
+                nextStatuses.Add(EmptyStatusFilterLabel);
+            }
+
+            void SyncOnUiThread()
+            {
+                if (Statuses.SequenceEqual(nextStatuses)) return;
+
+                string prevSelected = SelectedStatus ?? "All Status";
+                _isUpdatingStatuses = true;
+                try
+                {
+                    Statuses.Clear();
+                    foreach (var status in nextStatuses)
+                    {
+                        Statuses.Add(status);
+                    }
+                }
+                finally
+                {
+                    _isUpdatingStatuses = false;
+                }
+
+                string matchedSelection = nextStatuses.FirstOrDefault(s =>
+                    string.Equals(s, prevSelected, StringComparison.OrdinalIgnoreCase));
+                SelectedStatus = matchedSelection ?? "All Status";
+            }
+
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.Invoke(SyncOnUiThread);
+            }
+            else
+            {
+                SyncOnUiThread();
             }
         }
 
@@ -945,10 +1027,18 @@ namespace FPlusClone.ViewModels
         /// </summary>
         public void UpdateAccountStatus(string uid, string statusText)
         {
-            var acc = Accounts.FirstOrDefault(a => a.Uid == uid);
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.Invoke(() => UpdateAccountStatus(uid, statusText));
+                return;
+            }
+            var acc = Accounts.FirstOrDefault(a => a.Uid == uid || a.UserName == uid);
             if (acc == null) return;
             acc.Status = statusText;
+            UpdateAvailableStatuses();
             SaveAccounts();
+            ItemsView?.Refresh();
         }
 
         /// <summary>
@@ -1067,6 +1157,7 @@ namespace FPlusClone.ViewModels
                         IsLoading = false;
                         SaveAccounts();
                         UpdateFolderStatistics();
+                        UpdateAvailableStatuses();
                         OnPropertyChanged(nameof(SelectedCount));
                         ItemsView?.Refresh();
                         Log($"System: {logLabel}.");
@@ -1641,6 +1732,7 @@ namespace FPlusClone.ViewModels
                 {
                     SaveAccounts();
                     UpdateFolderStatistics();
+                    UpdateAvailableStatuses();
                     OnPropertyChanged(nameof(SelectedCount));
                     ItemsView?.Refresh();
                     Log($"System: Updated/overwrote {updatedCount} existing account(s).");
@@ -1684,6 +1776,7 @@ namespace FPlusClone.ViewModels
                         IsLoading = false;
                         SaveAccounts();
                         UpdateFolderStatistics();
+                        UpdateAvailableStatuses();
                         OnPropertyChanged(nameof(SelectedCount));
                         ItemsView?.Refresh();
                         Log(updatedCount > 0
@@ -1745,6 +1838,7 @@ namespace FPlusClone.ViewModels
 
                     if (state?.Folders != null) Folders = state.Folders;
                     UpdateFolderStatistics();
+                    UpdateAvailableStatuses();
                 }
             }
             catch (Exception ex) { Log($"Error: {ex.Message}"); }
