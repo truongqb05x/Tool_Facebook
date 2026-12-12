@@ -139,13 +139,11 @@ namespace FPlusClone.ViewModels
 
                 if (window.ShowDialog() == true)
                 {
-                    CustomGroupCommentsList.Add(new CustomGroupCommentModel
-                    {
-                        GroupId = window.GroupId,
-                        Content = window.CommentContent,
-                        CommentType = window.CommentType,
-                        ImagePath = window.ImagePath
-                    });
+                    UpsertCustomGroupComments(
+                        window.GroupIds,
+                        window.CommentContent,
+                        window.CommentType,
+                        window.ImagePath);
                     SaveCustomGroupComments();
                 }
             });
@@ -174,14 +172,57 @@ namespace FPlusClone.ViewModels
 
                     if (window.ShowDialog() == true)
                     {
-                        oldComment.GroupId = window.GroupId;
-                        oldComment.Content = window.CommentContent;
-                        oldComment.CommentType = window.CommentType;
-                        oldComment.ImagePath = window.ImagePath;
+                        var ids = window.GroupIds;
+                        if (ids != null && ids.Count > 0)
+                        {
+                            oldComment.GroupId = ids[0];
+                            oldComment.Content = window.CommentContent;
+                            oldComment.CommentType = window.CommentType;
+                            oldComment.ImagePath = window.ImagePath;
+
+                            if (ids.Count > 1)
+                            {
+                                UpsertCustomGroupComments(
+                                    ids.Skip(1),
+                                    window.CommentContent,
+                                    window.CommentType,
+                                    window.ImagePath);
+                            }
+                        }
                         SaveCustomGroupComments();
                     }
                 }
             });
+        }
+
+        private void UpsertCustomGroupComments(System.Collections.Generic.IEnumerable<string> groupIds, string content, string commentType, string imagePath)
+        {
+            if (groupIds == null) return;
+            foreach (var rawId in groupIds)
+            {
+                string gid = rawId?.Trim();
+                if (string.IsNullOrEmpty(gid)) continue;
+
+                var existing = CustomGroupCommentsList.FirstOrDefault(c =>
+                    string.Equals(c.GroupId?.Trim(), gid, System.StringComparison.OrdinalIgnoreCase));
+
+                if (existing != null)
+                {
+                    existing.Content = content;
+                    existing.CommentType = commentType;
+                    existing.ImagePath = imagePath;
+                }
+                else
+                {
+                    CustomGroupCommentsList.Add(new CustomGroupCommentModel
+                    {
+                        GroupId = gid,
+                        Content = content,
+                        CommentType = commentType,
+                        ImagePath = imagePath
+                    });
+                }
+            }
         }
 
         public void SaveUIConfig()

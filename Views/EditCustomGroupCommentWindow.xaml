@@ -1,10 +1,12 @@
 <Window x:Class="FPlusClone.Views.EditCustomGroupCommentWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Nội dung comment theo Group ID" Height="460" Width="480"
-        WindowStartupLocation="CenterOwner" Background="#f5f6f8" ResizeMode="NoResize">
+        Title="Nội dung comment theo Group ID" Height="520" Width="500"
+        MinHeight="460" MinWidth="460"
+        WindowStartupLocation="CenterOwner" Background="#f5f6f8" ResizeMode="CanResize">
     <Grid Margin="18">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -14,16 +16,85 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Group ID -->
-        <TextBlock Text="Group ID:" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,5"/>
-        <Border Grid.Row="1" BorderBrush="#ccc" BorderThickness="1" Background="White" CornerRadius="4" Margin="0,0,0,14">
-            <TextBox x:Name="txtGroupId" Height="32" VerticalContentAlignment="Center"
-                     Padding="10,0" BorderThickness="0" Background="Transparent"/>
+        <!-- Group ID Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Group ID:" FontWeight="SemiBold" Foreground="#333" VerticalAlignment="Center"/>
+            <StackPanel x:Name="panelAddedSummary" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                <TextBlock x:Name="txtAddedCount" Text="Đã thêm: 0 ID" FontSize="11.5" Foreground="#1a73e8" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Button Content="Xóa hết" Click="ClearAllGroupIds_Click" Background="Transparent" BorderThickness="0"
+                        Foreground="#d93025" FontSize="11.5" Cursor="Hand" Padding="2,0"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Group ID Input + nút + Thêm ID -->
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border BorderBrush="#ccc" BorderThickness="1" Background="White" CornerRadius="4">
+                <TextBox x:Name="txtGroupId" Height="32" VerticalContentAlignment="Center"
+                         Padding="10,0" BorderThickness="0" Background="Transparent"
+                         KeyDown="TxtGroupId_KeyDown"
+                         ToolTip="Nhập 1 Group ID hoặc dán nhiều ID (xuống dòng / dấu phẩy / khoảng trắng) rồi bấm '+ Thêm ID'"/>
+            </Border>
+            <Button x:Name="btnAddGroupId" Grid.Column="1" Content="+ Thêm ID" Click="AddGroupId_Click"
+                    Background="#1a73e8" Foreground="White" BorderThickness="0"
+                    Padding="12,0" Margin="6,0,0,0" Height="32" FontWeight="SemiBold" Cursor="Hand"
+                    ToolTip="Thêm ID vào danh sách để áp dụng cùng nội dung bên dưới">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#1557b0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </Grid>
+
+        <!-- Danh sách các Group ID đã thêm -->
+        <Border x:Name="panelAddedIds" Grid.Row="2" Visibility="Collapsed"
+                BorderBrush="#dce1e7" BorderThickness="1" Background="White" CornerRadius="4"
+                Padding="6,6,6,0" Margin="0,0,0,12">
+            <ScrollViewer MaxHeight="74" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="itemsAddedGroupIds">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#e8f0fe" BorderBrush="#c6dafc" BorderThickness="1"
+                                    CornerRadius="12" Padding="8,3" Margin="0,0,6,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding}" Foreground="#1967d2" FontWeight="SemiBold"
+                                               FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <Button Content="✕" Tag="{Binding}" Click="RemoveGroupId_Click"
+                                            Background="Transparent" BorderThickness="0" Foreground="#5f6368"
+                                            FontSize="11" FontWeight="Bold" Padding="2,0" Cursor="Hand"
+                                            VerticalAlignment="Center" ToolTip="Bỏ ID này"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
         </Border>
 
         <!-- Loại nội dung -->
-        <TextBlock Grid.Row="2" Text="Loại nội dung:" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,8"/>
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,14">
+        <TextBlock Grid.Row="3" Text="Loại nội dung:" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,8"/>
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,14">
             <RadioButton x:Name="rbText" Content="Bình luận Text" IsChecked="True"
                          Checked="CommentType_Changed" FontSize="12" Margin="0,0,20,0" VerticalAlignment="Center"/>
             <RadioButton x:Name="rbImage" Content="Đính kèm Ảnh"
@@ -31,12 +102,12 @@
         </StackPanel>
 
         <!-- Panel Text -->
-        <StackPanel x:Name="panelText" Grid.Row="4" Margin="0,0,0,0">
+        <StackPanel x:Name="panelText" Grid.Row="5" Margin="0,0,0,0">
             <TextBlock Text="Nội dung text:" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,5"/>
         </StackPanel>
 
         <!-- TextBox nội dung (chỉ hiện khi Text) -->
-        <Border x:Name="borderContent" Grid.Row="5" BorderBrush="#ccc" BorderThickness="1"
+        <Border x:Name="borderContent" Grid.Row="6" BorderBrush="#ccc" BorderThickness="1"
                 Background="White" CornerRadius="4" Margin="0,0,0,0">
             <TextBox x:Name="txtContent" AcceptsReturn="True" TextWrapping="Wrap"
                      VerticalContentAlignment="Top" Padding="10" BorderThickness="0"
@@ -44,7 +115,7 @@
         </Border>
 
         <!-- Panel Image (ẩn mặc định) -->
-        <StackPanel x:Name="panelImage" Grid.Row="5" Visibility="Collapsed">
+        <StackPanel x:Name="panelImage" Grid.Row="6" Visibility="Collapsed">
             <TextBlock Text="Đường dẫn ảnh:" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,5"/>
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
@@ -82,7 +153,7 @@
         </StackPanel>
 
         <!-- Buttons -->
-        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
+        <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
             <Button Content="Hủy" Width="75" Height="30" Margin="0,0,10,0"
                     Background="#fff" BorderBrush="#ccc" BorderThickness="1" Cursor="Hand" Click="Cancel_Click">
                 <Button.Template>
